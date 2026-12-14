@@ -30,6 +30,7 @@ window.LERNBEREICHE = [
   {id: 'automaten',  fach: 'informatik', icon: '⚙️', name: 'Sprachen & Automaten'},
   {id: 'datenbank',  fach: 'informatik', icon: '🗄️', name: 'Datenmanagement'},
   {id: 'sicherheit', fach: 'informatik', icon: '🔐', name: 'Informationssicherheit'},
+  {id: 'weihnachten', fach: 'physik',    icon: '🎄', name: 'Weihnachtsspezial'},   // nur im Dezember 2026 (oder mit ?paket-test=1), siehe weihnachten.js
   {id: 'kraefte',    fach: 'physik',     icon: '⚖️', name: 'Kräfte'},
   {id: 'lyrik',      fach: 'deutsch',    icon: '🪶', name: 'Lyrik'},
   {id: 'epik',       fach: 'deutsch',    icon: '📚', name: 'Epik'},

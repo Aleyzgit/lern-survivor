@@ -2,7 +2,7 @@
 // Die Spiellogik rechnet weiter flach: Spiel-x → 3D-X, Spiel-y → 3D-Z, Einheiten = Pixel.
 'use strict';
 const R3 = (() => {
-  const slashPool = [], slashGeo = {}, stations = []; let shield;
+  const slashPool = [], slashGeo = {}, stations = []; let shield, gift;
   let hemi, worldNow = 0, ren, scene, cam, ground, player, robeMat, hatMat, aura, bolts, lastW = 0, lastH = 0, treeKey = '';
   const I = {};                       // Instanced Meshes
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
@@ -158,6 +158,14 @@ const R3 = (() => {
       g.userData.beam = add(new THREE.CylinderGeometry(14, 14, 420, 12, 1, true), basic('#7dd3fc', {transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide}), 230);
       g.visible = false; scene.add(g); stations.push(g);
     }
+    // 🎄 Geschenkpaket (Weihnachtsspezial, weihnachten.js): roter Würfel, goldenes Band, Schleife – klein, man muss es suchen
+    { gift = new THREE.Group(); const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); gift.add(m); return m; };
+      const red = lam('#dc2626', {emissive: '#450a0a'}), gold = lam('#fbbf24', {emissive: '#6b4204'});
+      add(new THREE.BoxGeometry(24, 20, 24), red, 0, 10, 0);
+      add(new THREE.BoxGeometry(25, 20.6, 5), gold, 0, 10, 0); add(new THREE.BoxGeometry(5, 20.6, 25), gold, 0, 10, 0);
+      for (const sx of [-1, 1]) { const l = add(new THREE.TorusGeometry(4.5, 1.7, 6, 14), gold, sx * 4.5, 24, 0); l.rotation.set(0, 0, sx * .5); }
+      add(new THREE.SphereGeometry(2.6, 8, 6), gold, 0, 21.5, 0);
+      gift.visible = false; scene.add(gift); }
     loadModels();
   }
 
@@ -375,6 +383,8 @@ const R3 = (() => {
     for (const m of G.meteors) { const k = m.t / m.max; glow(m.x + 120 * k, 12 + 420 * k, m.y - 60 * k, 90, '#fb923c'); glow(m.x, 3, m.y, m.R * 1.4, '#f97316', .25 + .5 * (1 - k)); }
     for (const s of (G.eshots || [])) glow(s.x, 16, s.y, s.r * 4.5, s.col || '#f43f5e', .8);
     for (const e of G.en) if (e.elite) { glow(e.x, 4, e.y, e.r * 5, '#fbbf24', .45 + .2 * Math.sin(t * 5)); if (dt > 0 && Math.random() < .3) emit(e.x + (Math.random() - .5) * e.r * 2, e.r, e.y + (Math.random() - .5) * e.r * 2, 0, 50, 0, .6, 8, '#fde047'); }
+    const gf = G.xg && G.xg.gift;   // Geschenkpaket: dezent glitzern
+    if (gf) { glow(gf.x, 12, gf.y, 46, '#fde68a', .28 + .12 * Math.sin(t * 3)); if (dt > 0 && Math.random() < .3) { const a = Math.random() * 6.283; emit(gf.x + Math.cos(a) * 13, 6 + Math.random() * 22, gf.y + Math.sin(a) * 13, 0, 28, 0, .7, 5 + Math.random() * 3, Math.random() < .6 ? '#fde047' : '#ffffff'); } }
     for (const l of (G.loot || [])) glow(l.x, 8, l.y, 60, LOOT_COL[l.kind] === '#334155' ? '#f97316' : LOOT_COL[l.kind], .5 + .2 * Math.sin(t * 4));
     for (const b of G.bolts) for (const q of b.pts) glow(q.x, 22, q.y, 46, '#7dd3fc', b.life / .18);
     const sw2 = G.p.w && G.p.w.strahl; if (sw2 && sw2.beams) for (const b of sw2.beams) { const L = Math.hypot(b.x2 - b.x1, b.y2 - b.y1), k = Math.max(2, Math.ceil(L / 16));
@@ -471,6 +481,8 @@ const R3 = (() => {
     let nk = 0; for (const c of G.chests) { for (const k of MOD.kiste ? ['chest'] : ['chest', 'lid', 'band']) put(I[k], nk, c.x, 0, c.y, 1, 1, 1, .3); put(I.shadow, sh++, c.x, .5, c.y, 24); nk++; }
     for (const k of ['chest', 'lid', 'band']) done(I[k], MOD.kiste && k !== 'chest' ? 0 : nk);
 
+    const gf = G.xg && G.xg.gift; gift.visible = !!gf;
+    if (gf) { gift.position.set(gf.x, ht(gf.x, gf.y) + Math.abs(Math.sin(t * 2.4)) * 3, gf.y); gift.rotation.y = t * .7; put(I.shadow, sh++, gf.x, .5, gf.y, 17); }
     stations.forEach((g, i) => { const st = (G.stations || [])[i]; g.visible = !!st; if (!st) return;
       g.position.set(st.x, ht(st.x, st.y), st.y); g.userData.gem.position.y = 66 + Math.sin(t * 3 + i) * 5; g.userData.gem.rotation.y = t * 2; });
     const nl = {magnet: 0, bombe: 0, trank: 0};

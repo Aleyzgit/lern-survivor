@@ -154,6 +154,7 @@ body.playing #dashBtn{display:block} #dashBtn.cd{opacity:.35}
     <h2>Dein Spitzname</h2><input id="nick" maxlength="16" placeholder="z. B. Bitzauberer" autocomplete="off" spellcheck="false">
     <div id="fachBox"><h2>Fach</h2><div class="cards" id="selFach"></div></div>
     <h2>Lernbereich</h2><div class="cards" id="selArea"></div>
+    <div id="xmasBox"></div>
     <details id="focusBox" class="focus"><summary id="focusSum">🎯 Schwerpunkt wählen (optional)</summary>
       <p class="hint">Wähle Themen aus diesem Lernbereich – dann kommen überwiegend oder nur Fragen dazu. Mit „Stoff bis Kapitel“ wählst du alles bis zu dem Kapitel, das ihr im Kurs gerade behandelt habt.</p>
       <button class="mini" id="focusAll">Alle Themen</button><button class="mini" id="focusNone">Keine (alle Fragen)</button>
@@ -164,7 +165,7 @@ body.playing #dashBtn{display:block} #dashBtn.cd{opacity:.35}
       <button class="mini" id="focusLink">🔗 Link für die Stunde kopieren</button>
     </details>
     <h2>Klasse</h2><div class="cards" id="selClass"></div>
-    <h2>Welten – nacheinander, je ca. 3 Min. + Endboss</h2><div class="cards" id="selMap"></div>
+    <h2 id="mapHead">Welten – nacheinander, je ca. 3 Min. + Endboss</h2><div class="cards" id="selMap"></div>
     <label class="chk"><input type="checkbox" id="tipsChk"> 💡 Tipps beim Spielen zeigen (kommen beim ersten Spiel automatisch)</label>
     <button class="btn go" id="startBtn">▶ Los geht's</button>
     <button class="btn" id="helpBtn" style="background:#334155;color:var(--ink);font-size:16px">📖 So geht's</button>
@@ -282,6 +283,7 @@ body.playing #dashBtn{display:block} #dashBtn.cd{opacity:.35}
 <button id="dashBtn" aria-label="Ausweichen">💨</button>
 
 <script src="kurs/python.js"></script><script src="kurs/algo.js"></script><script src="kurs/rekursion.js"></script><script src="kurs/daten.js"></script><script src="kurs/ki.js"></script><script src="kurs/technik.js"></script><script src="kurs/oop.js"></script><script src="kurs/netze.js"></script><script src="kurs/automaten.js"></script><script src="kurs/datenbank.js"></script><script src="kurs/sicherheit.js"></script><script src="kurs/kraefte.js"></script><script src="kurs/lyrik.js"></script><script src="kurs/epik.js"></script>
+<script src="weihnachten.js"></script>
 <script src="kurs.js"></script>
 <script src="heft/python.js"></script><script src="heft/algo.js"></script><script src="heft/rekursion.js"></script><script src="heft/daten.js"></script>
 <script src="heft/ki.js"></script><script src="heft/technik.js"></script><script src="heft/oop.js"></script><script src="heft/netze.js"></script>
@@ -427,7 +429,7 @@ addEventListener('resize', resize); resize();
 // Fach: ?fach=physik im Link legt es fest (dann keine Fachauswahl), sonst die letzte Wahl auf diesem Gerät
 const fachAreas = f => LERNBEREICHE.filter(a=>a.fach===f.id);
 const lsGet = (k,d) => { try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } };
-const FACH_FIX = (()=>{ const q=new URLSearchParams(location.search), b=LERNBEREICHE.find(a=>a.id===q.get('bereich'));
+const FACH_FIX = (()=>{ const q=new URLSearchParams(location.search), b=LERNBEREICHE.find(a=>a.id===(q.get('bereich')||(window.XM&&XM.area)));
   return FAECHER.find(f=>f.id===(q.get('fach')||(b&&b.fach)) && fachAreas(f).length); })();
 const choice = {cls:CLASSES[0], focus:new Set(), ft:new Set(), fmode:'nur'};
 choice.fach = FACH_FIX || FAECHER.find(f=>f.id===lsGet('ls_fach','') && fachAreas(f).length) || FAECHER.find(f=>fachAreas(f).length);
@@ -444,6 +446,7 @@ function newGame(){
   G.gold=prog.startGold||0; prog.startGold=0; saveProg();
   const A=areaProg(choice.area.id); G.due=choice.area.fragen.filter(f=>A.box[qKey(f)]!==undefined && A.box[qKey(f)]<=prog.runs && (choice.fmode!=='nur'||inFocus(f))).sort(()=>Math.random()-.5);
   if(G.due.length) setTimeout(()=>toast(`🔁 ${G.due.length} Frage${G.due.length>1?'n':''} aus früheren Runden kommen wieder`),400);
+  if(window.XM) XM.begin();   // 🎄 Weihnachtsspezial: Startwelt, Geschenkpaket
 }
 const XPK = {sq:1.1, cu:.2, ab:6};   // ab Level 6 deutlich steiler: Stärke soll dann aus Kisten und Lernstationen kommen
 const xpNeed = l => 2 + Math.floor(l*0.9 + l*l*0.035 + Math.max(0, l-XPK.ab)**2*XPK.sq + Math.max(0, l-XPK.ab)**3*XPK.cu);   // vorn schnell, ab Level 6 deutlich steiler (dafür Kisten und Lernstationen)
@@ -679,6 +682,7 @@ function nextWorld(){
   G.en=[]; G.eshots=[]; G.loot=[]; G.eliteT=35; G.gems.forEach(g=>g.pull=true);
   p.hp=Math.min(p.maxHp, p.hp+p.maxHp*.5); p.inv=2; G.banish++;
   R3.setWorld(G.world); setupWorld(); SND.music(G.world); const w=WORLDS[G.world]; toast(`${w.icon} Welt ${G.world+1}: ${w.name} – ${CHESTS[G.world]} Kisten, ${STATIONS[G.world]} Lernstationen`);
+  if(G.xmas) XM.worldStart();
 }
 // ♾️ Nachspielzeit nach dem letzten Endboss: läuft weiter, bis man fällt. Der Sieg zählt schon.
 // Gegner werden jede Minute deutlich stärker (endlessMul), jede Minute kommt ein früherer Endboss stärker zurück,
@@ -703,9 +707,10 @@ function endlessTick(dt){
 // Spätphase: 0 bis zum ersten Viertel von Welt 2, dann bis 0,6 am Boss von Welt 2, in Welt 3 auf 1 – weniger Level-ups, mehr Kisten, stärkere Gegner
 // Härte der Gegner (nur Leben, Tempo, Schaden): Welt 2 bis zur Hälfte ruhig, dann steil bis 0,8 am Boss von Welt 2, in Welt 3 weiter bis 1,4
 // Finale: in Welt 3 ab 30 s bis zum Abitur auf 1, im Kampf gegen das Abitur weiter bis 1,6 – das Ende soll richtig fordern
-const finale = () => !G || G.endless || G.world<2 ? 0 : Math.min(1.6, Math.max(0, (G.wt-30)/50));
+// 🎄 Weihnachtsspezial: Solange das Paket in Welt 3 noch versteckt ist, kein Finale und Härte wie Ende Welt 2 (Klasse 7 soll es finden können)
+const finale = () => !G || G.endless || G.world<2 || (G.xmas&&XM.hold()) ? 0 : Math.min(1.6, Math.max(0, (G.wt-30)/50));
 const late = () => !G ? 0 : G.world>=2 ? .6+.4*Math.min(1,G.wt/60) : G.world===1 ? .6*Math.max(0,Math.min(1,(G.wt-20)/50)) : 0;
-const harsh = () => !G ? 0 : G.world>=2 ? .8+.6*Math.min(1,G.wt/60) : G.world===1 ? .8*Math.max(0,Math.min(1,(G.wt-25)/55))**1.2 : 0;
+const harsh = () => !G ? 0 : G.world>=2 ? (G.xmas&&XM.hold() ? .8 : .8+.6*Math.min(1,G.wt/60)) : G.world===1 ? .8*Math.max(0,Math.min(1,(G.wt-25)/55))**1.2 : 0;
 // Druck: Wer länger als 40 s (Schwierigkeitszeit) keine Frage richtig beantwortet, bekommt schnell stärkere Gegner (+1 je 45 s),
 // jede falsche Antwort seit der letzten richtigen legt 0,35 drauf. Eine richtige Antwort setzt den Druck zurück. Höchstens 3.
 const press = () => !G ? 0 : Math.min(3, Math.max(0, (G.st-(G.okT||0)-40)/45) + .35*(G.wrongRun||0));
@@ -769,7 +774,7 @@ function update(dt){
   // Level-up-Moment: kurz Zeitlupe und „LEVEL UP!“, dann erst die Frage
   if(G.quizCD>0) G.quizCD-=dt;
   if(G.luT>0){ G.luT-=dt; dt*=.3; }
-  const p=G.p; G.t+=dt; if(!G.bossOn) G.st+=dt;   // G.st = Schwierigkeitszeit: steht während der Bosskämpfe still, sonst würden lange Bosskämpfe die nächste Welt schwerer machen
+  const p=G.p, xw=G.xmas&&XM.wait(); G.t+=dt; if(!G.bossOn&&!(G.xmas&&XM.calm())) G.st+=dt;   // 🎄 xw: Endboss wartet aufs Paket, XM.calm: solange nicht schwerer   // G.st = Schwierigkeitszeit: steht während der Bosskämpfe still, sonst würden lange Bosskämpfe die nächste Welt schwerer machen
   let mx=(kbDown('right')?1:0)-(kbDown('left')?1:0), my=(kbDown('down')?1:0)-(kbDown('up')?1:0);
   if(joy){ const dx=joy.x-joy.ox, dy=joy.y-joy.oy, l=Math.hypot(dx,dy); if(l>6){ mx=dx/Math.max(l,45); my=dy/Math.max(l,45); } }
   const l=Math.hypot(mx,my); if(l>1){mx/=l;my/=l;}
@@ -787,9 +792,9 @@ function update(dt){
   if(G.spawnAcc>1) G.spawnAcc=1;
   if(G.endless) endlessTick(dt);
   else if(G.nextWorldT>0){ G.nextWorldT-=dt; if(G.nextWorldT<=0) nextWorld(); }
-  else { G.wt+=dt; const bt=WORLDS[G.world].boss;
-    if(!G.warned && G.wt>=WORLD_T-10){ G.warned=true; toast(bt==='abi'?`${BI.abi} Gleich kommt ${lc1(FOES.abi.name)} – der letzte Endboss!`:`⚠️ Gleich kommt der Endboss: ${FOES[bt].name}!`); }
-    if(!G.bossOn && G.wt>=WORLD_T){ G.bossOn=true; spawn(bt); SND.play('boss'); tip(bt==='abi'?'abi':'boss'); } }
+  else { if(!xw) G.wt+=dt; const bt=WORLDS[G.world].boss;
+    if(!G.warned && G.wt>=WORLD_T-10 && !(G.xmas&&XM.hold())){ G.warned=true; toast(bt==='abi'?`${BI.abi} Gleich kommt ${lc1(FOES.abi.name)} – der letzte Endboss!`:`⚠️ Gleich kommt der Endboss: ${FOES[bt].name}!`); }
+    if(!G.bossOn && G.wt>=WORLD_T && !(G.xmas&&XM.wait())){ G.bossOn=true; spawn(bt); SND.play('boss'); tip(bt==='abi'?'abi':'boss'); } }
   if(G.level>=6 && Object.keys(p.w).length<2) tip('more');
   if(G.t>25 && G.p.hurtT>0) tip('dash');
   if(!G.bossOn && G.nextWorldT<=0){ G.eliteT-=dt; if(G.eliteT<=0){ G.eliteT=G.endless?22+Math.random()*12:50+Math.random()*25; spawnElite(); } }
@@ -838,7 +843,7 @@ function update(dt){
       G.fx.push({x:p.x,y:p.y,r:220,life:.6,max:.6,col:'#fbbf24'}); toast('🪶 Phönixfeder – wiederbelebt!'); }
     else return gameOver(!!G.won);   // in der Nachspielzeit bleibt der Sieg
   }
-  updChests(dt); if(mode==='play') updStations();
+  updChests(dt); if(mode==='play') updStations(); if(G.xmas && mode==='play') XM.tick(dt);
 
   // XP
   for(const g of G.gems){ const dx=p.x-g.x, dy=p.y-g.y, d=Math.hypot(dx,dy);
@@ -908,7 +913,7 @@ function draw(){
   bosses.forEach((e,i)=>{ const mob=W<700, bw=mob?W-120:Math.min(420,W-420), x=mob?16:Math.max(250,(W-bw)/2), y=mob?H-46-i*24:(document.querySelector('#hud .row')?.getBoundingClientRect().bottom||50)+10+i*24;
     cx.fillStyle='#000b'; cx.fillRect(x-2,y-2,bw+4,18); cx.fillStyle=FOES[e.type].col; cx.fillRect(x,y,bw*Math.max(0,e.hp/e.max),14);
     cx.fillStyle='#fff'; cx.font='800 12px system-ui'; cx.textAlign='center'; cx.fillText(`${BI[e.type]||'⚠️'} ${FOES[e.type].name}${e.hp<e.max*.5?' – wütend!':''}`,W/2,y+11); });
-  drawNums(); drawGlow(); miniMap(cost);
+  drawNums(); drawGlow(); miniMap(cost); if(G.xmas) XM.draw(cx);
   if(joy){ cx.strokeStyle='#fff5'; cx.lineWidth=2; cx.beginPath(); cx.arc(joy.ox,joy.oy,45,0,7); cx.stroke(); cx.fillStyle='#fff5'; cx.beginPath();
     const dx=joy.x-joy.ox, dy=joy.y-joy.oy, l=Math.min(45,Math.hypot(dx,dy)), a=Math.atan2(dy,dx); cx.arc(joy.ox+Math.cos(a)*l,joy.oy+Math.sin(a)*l,18,0,7); cx.fill(); }
   if(toastT>0){ cx.globalAlpha=Math.min(1,toastT); cx.fillStyle='#fde047'; cx.textAlign='center'; let fs=22; cx.font=`bold ${fs}px system-ui`;
@@ -954,7 +959,7 @@ let toastMsg='', toastT=0; function toast(m){ toastMsg=m; toastT=2.5; }
 function hud(){
   const p=G.p; $('xpbar').firstElementChild.style.width=(G.xp/G.need*100)+'%';
   $('hp').firstElementChild.style.width=Math.max(0,p.hp/p.maxHp*100)+'%';
-  $('lvl').textContent='Lv '+G.level; const s=Math.floor(G.t); $('time').textContent=G.endless?`♾️ Nachspielzeit ${fmtT(G.et)}`:`${WORLDS[G.world].icon} ${G.world+1}/3 · `+(G.bossOn?'⚔️ Boss':G.nextWorldT>0?'🏁':fmtT(Math.max(0,WORLD_T-G.wt)));
+  $('lvl').textContent='Lv '+G.level; const s=Math.floor(G.t); $('time').textContent=G.endless?`♾️ Nachspielzeit ${fmtT(G.et)}`:`${WORLDS[G.world].icon} ${G.world+1}/3 · `+(G.bossOn?'⚔️ Boss':G.nextWorldT>0?'🏁':G.xmas&&XM.wait()?'🎁 Paket suchen':fmtT(Math.max(0,WORLD_T-G.wt)));
   $('dashBtn').classList.toggle('cd', (p.dashCd||0)>0);
   $('streak').textContent=(G.streak?'🔥'+G.streak+' ':'')+'🍀'+luckNow()+' 🧠'+G.know;
   $('gold').textContent='🪙 '+G.gold; $('pas').textContent=G.cls.icon+' '+G.cls.badge(G.level);
@@ -1161,10 +1166,10 @@ function openPick(){
 function show(id){ document.querySelectorAll('.ov').forEach(o=>o.classList.toggle('on',o.id===id)); }
 function resume(){ show(null); const was=mode; mode='play'; last=performance.now();
   // nach einer Frage/Auswahl: kurz geschützt und Gegner weggeschoben – sonst trifft man sofort
-  if(G && (was==='quiz'||was==='pick')){ const p=G.p; p.inv=Math.max(p.inv||0, 1.2); for(const e of G.en) if((e.x-p.x)**2+(e.y-p.y)**2<140*140) knock(e,p,90);
+  if(G && (was==='quiz'||was==='pick'||was==='gift')){ const p=G.p; p.inv=Math.max(p.inv||0, 1.2); for(const e of G.en) if((e.x-p.x)**2+(e.y-p.y)**2<140*140) knock(e,p,90);
     G.fx.push({x:p.x,y:p.y,r:140,life:.35,max:.35,col:'#7dd3fc'}); } }
 function pause(){ mode='pause'; const a=G.hist.filter(Boolean).length;
-  $('pauseInfo').innerHTML=`<p>Fragen: ${a} von ${G.hist.length} richtig · bester Streak ${G.best} · Schwierigkeit ${'★'.repeat(Math.min(3,G.world+1))}</p>`; show('ovPause'); }
+  $('pauseInfo').innerHTML=`<p>Fragen: ${a} von ${G.hist.length} richtig · bester Streak ${G.best} · Schwierigkeit ${'★'.repeat(Math.min(3,G.world+1))}</p>`+(G.xmas?XM.foundHtml():''); show('ovPause'); }
 const FOE_NAME = t => t==='shot' ? 'eine Kugel' : (FOES[t]||{}).name || 'ein Gegner';
 function gameOver(win){
   mode='over'; document.body.classList.remove('playing'); SND.music(-1); SND.play(win?'win':'over');
@@ -1183,7 +1188,7 @@ function gameOver(win){
     (win?'':`<br>Erwischt hat dich: ${FOE_NAME(G.lastHit)}, bei ${fmtT(s)}.`+` Erreicht: ${WORLDS[G.world].icon} Welt ${G.world+1} von 3.`)+
     (G.newPages?`<br>📓 ${G.newPages} neue Hefterseite${G.newPages>1?'n':''} freigeschaltet!`:'');
   $('overBoard').innerHTML=boardHtml(entry.area, entry.id); renderBoard();
-  $('overStats').innerHTML=`<div>⏱ ${fmtT(s)}</div><div>${WORLDS[G.world].icon} Welt ${G.world+1}/3</div><div>⬆️ Level ${G.level}</div><div>💥 ${G.kills} besiegt</div><div>✔ ${ok}/${G.hist.length} richtig</div><div>🔥 bester Streak ${G.best}</div><div>★ erreicht ${'★'.repeat(Math.min(3,G.world+1))}</div>`+(G.endless?`<div>♾️ ${fmtT(es)} Nachspielzeit</div>`:'');
+  $('overStats').innerHTML=`<div>⏱ ${fmtT(s)}</div><div>${WORLDS[G.world].icon} Welt ${G.world+1}/3</div><div>⬆️ Level ${G.level}</div><div>💥 ${G.kills} besiegt</div><div>✔ ${ok}/${G.hist.length} richtig</div><div>🔥 bester Streak ${G.best}</div><div>★ erreicht ${'★'.repeat(Math.min(3,G.world+1))}</div>`+(G.endless?`<div>♾️ ${fmtT(es)} Nachspielzeit</div>`:'')+(G.xmas?`<div style="grid-column:1/-1">${XM.foundHtml()}</div>`:'');
   const D=Object.entries(G.dmgBy).filter(([k])=>WEAPONS[k]||k==='dornen').sort((x,y)=>y[1]-x[1]), mx=D.length?D[0][1]:1;
   $('overDmg').innerHTML=D.map(([k,v])=>{ const W_=(G.p.w[k]&&wInfo(k,G.p.w[k]))||WEAPONS[k]||{icon:'🌵',name:'Dornenmantel'}; return `<div class="dmgrow"><b>${W_.icon} ${W_.name}</b><i style="width:${Math.max(3,v/mx*100)}%"></i><span>${Math.round(v).toLocaleString('de-DE')}</span></div>`; }).join('')||'<p class="hint">–</p>';
   $('overWrong').innerHTML=G.wrongs.length?G.wrongs.map(f=>`<div class="wrong"><b>${fmt(f.q)}</b>${qMedia(f)}✔ ${ansHtml(f.a[0])}<br><span style="color:var(--mut)">${fmt(f.e)}</span></div>`).join(''):'<p>Nichts – alles richtig! 🎉</p>';
@@ -1363,7 +1368,7 @@ function selList(el, list, key){
   el.onclick=e=>{ const b=e.target.closest('.card'); if(!b) return; const c=list[+b.dataset.i]; if(c.off) return; choice[key]=c; selList(el,list,key);
     if(key==='fach'){ store.set('ls_fach',c.id); choice.area=fachAreas(c).find(a=>a.id===store.get('ls_area_'+c.id,''))||fachAreas(c)[0]; selList($('selArea'),fachAreas(c),'area'); applyBosses(); }
     if(key==='area') store.set('ls_area_'+choice.fach.id,c.id);
-    if(key==='area'||key==='fach'){ setFocus([]); renderFocus(); renderBoard(); updHeftInfo(); } };
+    if(key==='area'||key==='fach'){ setFocus([]); renderFocus(); renderBoard(); updHeftInfo(); renderMap(); } };
 }
 function applyBosses(){ const f=choice.fach.bosse?choice.fach:FAECHER[0];
   BOSS_IDS.forEach((id,i)=>{ BI[id]=f.bosse[i][0]; FOES[id].name=f.bosse[i][1]; });
@@ -1372,6 +1377,9 @@ function applyBosses(){ const f=choice.fach.bosse?choice.fach:FAECHER[0];
   WORLDS.forEach((w,i)=>w.desc=`${(f.welten||[])[i]||w.base} Endboss: ${f.bosse[i][0]} ${f.bosse[i][1]}`);
   TIPS.abi=`${BI.abi} <b>${FOES.abi.name}</b> ist der letzte Endboss. Schaffst du diesen Kampf, hast du die Runde <b>geschafft</b>!`;
   $('pillEnd').textContent=`${BI.abi} zum Schluss: ${lc1(FOES.abi.name)}`; $('hintEnd').textContent=BI.abi;
+  renderMap(); }
+function renderMap(){ if(window.XM && XM.menu()) return;   // 🎄 Weihnachtsspezial: Welt wählbar, gefundene Pakete
+  $('mapHead').textContent='Welten – nacheinander, je ca. 3 Min. + Endboss';
   $('selMap').innerHTML=WORLDS.map((w,i)=>`<div class="card" style="cursor:default"><div class="big">${w.icon}</div><b>${i+1}. ${w.name}</b><small>${w.desc}</small></div>`).join(''); }
 checkUnlocks(); refreshClasses(); selList($('selClass'),CLASSES,'cls'); applyBosses();
 LERNBEREICHE.forEach(a=>a.desc=a.stufe+' · '+a.fragen.length+' Fragen');
@@ -1405,13 +1413,13 @@ $('focusLink').onclick=()=>{ let u=location.origin+location.pathname+'?bereich='
   const done=()=>{ $('focusInfo').textContent='🔗 Link kopiert – so öffnet er genau diesen Bereich'+(focusActive()?' mit diesem Schwerpunkt':'')+'.'; };
   (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(done).catch(()=>prompt('Link kopieren:',u)); };
 // Link der Lehrkraft: ?bereich=algo&themen=2.2.3,2.2.4&modus=nur|meist
-(function(){ const q=new URLSearchParams(location.search), a=LERNBEREICHE.find(x=>x.id===q.get('bereich')); if(!a) return;
+(function(){ const q=new URLSearchParams(location.search), a=LERNBEREICHE.find(x=>x.id===(q.get('bereich')||(window.XM&&XM.area))); if(!a) return;
   choice.area=a; selList($('selArea'),fachAreas(choice.fach),'area'); const ks=(q.get('themen')||'').split(',').filter(Boolean);
   setFocus(themesOf(a).filter(x=>ks.includes(x.key)).map(x=>x.key)); if(q.get('modus')==='meist') choice.fmode='meist';
   if(focusActive()) $('focusBox').open=true; renderBoard(); updHeftInfo(); })();
-renderFocus();
+renderFocus(); renderMap();
 $('startBtn').onclick=start; $('againBtn').onclick=start;
-$('menuBtn').onclick=()=>{ G=null; mode='menu'; renderBoard(); updHeftInfo(); show('ovStart'); };
+$('menuBtn').onclick=()=>{ G=null; mode='menu'; renderBoard(); updHeftInfo(); renderMap(); show('ovStart'); };
 $('quitBtn').onclick=()=>{ if(G) gameOver(!!G.won); };
 $('endlessStop').onclick=()=>{ if(G) gameOver(true); };
 $('endlessGo').onclick=startEndless;
@@ -1426,6 +1434,7 @@ function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(!G) demoTick(dt);
   if(mode==='play'){ update(dt); toastT-=dt; tipTick(dt); } else $('tip').classList.remove('on');
+  if(G&&G.xmas) XM.clock(dt, mode);
   if(mode==='quiz'&&Q&&!Q.done){ if(!Q.shown){ const r=(now-Q.read0)/Q.readMs; $('bonus').firstElementChild.style.width=Math.min(100,r*100)+'%'; if(r>=1) showAnswers(); }
     else { const r=1-(now-Q.t0)/Q.bonus; $('bonus').firstElementChild.style.width=Math.max(0,r*100)+'%'; } }
   draw(); if(G) hud();

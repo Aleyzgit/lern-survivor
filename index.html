@@ -439,7 +439,7 @@ let G = null, mode = 'menu';
 function newGame(){
   const p = {x:0,y:0,r:14,hp:120,maxHp:120,regen:.5,speed:170,magnet:95,dmg:1,rate:1,count:0,size:1,crit:.05,luck:0,armor:0,
     w:{}, books:{}, items:{}, master:{}, goldMul:1, xpMul:1, revive:0, lifesteal:0, thorns:0, castN:0, face:1, dx:1, dy:0, hurtT:0};
-  G = {p, t:0, st:0, en:[], shots:[], slashes:[], meteors:[], pools:[], gold:0, chests:[], stations:[], loot:[], eliteT:35, opened:0, know:0, chestMode:false, stationMode:false, goldMsgT:0, fx:[], gems:[], bolts:[], level:1, xp:0, need:xpNeed(1), pending:0, kills:0,
+  G = {p, t:0, st:0, en:[], shots:[], slashes:[], meteors:[], pools:[], gold:0, chests:[], stations:[], loot:[], eliteT:35, opened:0, know:0, chestMode:false, stationMode:false, stUsed:0, stLast:0, goldMsgT:0, fx:[], gems:[], bolts:[], level:1, xp:0, need:xpNeed(1), pending:0, kills:0,
        spawnAcc:0, world:0, wt:0, bossOn:false, nextWorldT:0, streak:0, best:0, diff:1, recent:[], asked:new Set(), review:[], hist:[], wrongs:[], lastLuck:0, rrOk:0, lastOk:false, lastReroll:false, rerollQ:false, nums:[], dmgBy:{}, hurtGlow:0, luT:0, lastHit:'', eshots:[], won:false, winT:0, banish:2, banned:new Set()};
   const C=choice.cls; G.cls=C; p.maxHp=p.hp=C.hp; p.speed*=C.spd; R3.setLook(C.robe, C.hat); R3.setHero(C.id);
   addWeapon(C.weapon); R3.setWorld(0); setupWorld(); SND.music(0);
@@ -663,6 +663,7 @@ function bossDown(e){
   G.chests.push({x:e.x, y:e.y, free:true}); G.nextWorldT=3; toast(`🏁 ${WORLDS[G.world].name} geschafft! Gratis-Kiste – gleich geht es weiter.`);
 }
 // Arena: feste Kisten und Lernstationen je Welt (Startplatz frei, nie im Baum)
+const GUIDE={near:[380,480], again:45};   // Wegweiser: Abstand der ersten Lernstation vom Start; nach so vielen Sekunden ohne Lernstation zeigt der Pfeil wieder hin
 const ARENA=R3.ARENA, CHESTS=[10,14,18], STATIONS=[9,9,9];
 const inArena = (o, m=30) => { o.x=Math.max(-ARENA+m,Math.min(ARENA-m,o.x)); o.y=Math.max(-ARENA+m,Math.min(ARENA-m,o.y)); };
 function freeSpot(minR, others, gap){
@@ -670,10 +671,17 @@ function freeSpot(minR, others, gap){
     if(Math.hypot(x,y)<minR || R3.blocked(x,y,40) || others.some(o=>Math.hypot(o.x-x,o.y-y)<gap)) continue; return {x,y}; }
   return {x:(Math.random()*2-1)*ARENA*.8, y:(Math.random()*2-1)*ARENA*.8};
 }
+// Ort in einem Ring um den Start – für die erste Lernstation der Runde
+function nearSpot(min, max){
+  for(let k=0;k<200;k++){ const a=Math.random()*Math.PI*2, d=min+Math.random()*(max-min), x=Math.cos(a)*d, y=Math.sin(a)*d; if(!R3.blocked(x,y,40)) return {x,y}; }
+  return {x:max, y:0};
+}
 function setupWorld(){
   const all=[]; G.chests=G.chests.filter(c=>c.free); G.stations=[];
+  // Die erste Lernstation der Runde steht ganz in der Nähe, der Wegweiser (drawGuide) führt hin – sonst laufen viele nie zu einer
+  if(!G.stUsed){ const s=nearSpot(GUIDE.near[0], GUIDE.near[1]); G.stations.push(s); all.push(s); }
   for(let i=0;i<CHESTS[G.world];i++){ const c=freeSpot(300, all, G.world>1?320:380); G.chests.push(c); all.push(c); }
-  for(let i=0;i<STATIONS[G.world];i++){ const s=freeSpot(450, all, 400); G.stations.push(s); all.push(s); }
+  for(let i=G.stations.length;i<STATIONS[G.world];i++){ const s=freeSpot(450, all, 400); G.stations.push(s); all.push(s); }
 }
 // Weltwechsel: Gegner verschwinden, Kristalle fliegen zu dir, halbes Leben zurück
 function nextWorld(){
@@ -872,7 +880,7 @@ function updChests(dt){
 function updStations(){
   const p=G.p;
   for(const st of G.stations){ const d=Math.hypot(st.x-p.x, st.y-p.y); if(d<450) tip('station');
-    if(d<34){ G.stations.splice(G.stations.indexOf(st),1); G.stationMode=true; SND.play('station'); G.fx.push({x:st.x,y:st.y,r:90,life:.5,max:.5,col:'#38bdf8'}); openQuiz(); return; } }
+    if(d<34){ G.stations.splice(G.stations.indexOf(st),1); G.stUsed++; G.stLast=G.t; G.stationMode=true; SND.play('station'); G.fx.push({x:st.x,y:st.y,r:90,life:.5,max:.5,col:'#38bdf8'}); openQuiz(); return; } }
 }
 // Höchstens 2 Level-ups warten: Wer gerade viel einsammelt, bekommt keine Fragen-Lawine (die Leiste bleibt voll)
 function gainXp(v){ v*=(G.p.xpMul+lvlBonus('xp'))*(1-.8*late());   // spät viel weniger Erfahrung: Stärke kommt dann aus Kisten und Lernstationen
@@ -913,12 +921,34 @@ function draw(){
   bosses.forEach((e,i)=>{ const mob=W<700, bw=mob?W-120:Math.min(420,W-420), x=mob?16:Math.max(250,(W-bw)/2), y=mob?H-46-i*24:(document.querySelector('#hud .row')?.getBoundingClientRect().bottom||50)+10+i*24;
     cx.fillStyle='#000b'; cx.fillRect(x-2,y-2,bw+4,18); cx.fillStyle=FOES[e.type].col; cx.fillRect(x,y,bw*Math.max(0,e.hp/e.max),14);
     cx.fillStyle='#fff'; cx.font='800 12px system-ui'; cx.textAlign='center'; cx.fillText(`${BI[e.type]||'⚠️'} ${FOES[e.type].name}${e.hp<e.max*.5?' – wütend!':''}`,W/2,y+11); });
-  drawNums(); drawGlow(); miniMap(cost); if(G.xmas) XM.draw(cx);
+  drawGuide(); drawNums(); drawGlow(); miniMap(cost); if(G.xmas) XM.draw(cx);
   if(joy){ cx.strokeStyle='#fff5'; cx.lineWidth=2; cx.beginPath(); cx.arc(joy.ox,joy.oy,45,0,7); cx.stroke(); cx.fillStyle='#fff5'; cx.beginPath();
     const dx=joy.x-joy.ox, dy=joy.y-joy.oy, l=Math.min(45,Math.hypot(dx,dy)), a=Math.atan2(dy,dx); cx.arc(joy.ox+Math.cos(a)*l,joy.oy+Math.sin(a)*l,18,0,7); cx.fill(); }
   if(toastT>0){ cx.globalAlpha=Math.min(1,toastT); cx.fillStyle='#fde047'; cx.textAlign='center'; let fs=22; cx.font=`bold ${fs}px system-ui`;
     while(fs>12 && cx.measureText(toastMsg).width>W-24){ fs--; cx.font=`bold ${fs}px system-ui`; }   // passt sich der Bildschirmbreite an
     const ty=W<700?H*.3:110; cx.lineWidth=4; cx.strokeStyle='#000a'; cx.strokeText(toastMsg,W/2,ty); cx.fillText(toastMsg,W/2,ty); cx.globalAlpha=1; }
+}
+// Wegweiser zur nächsten Lernstation: bis zur ersten der Runde groß (Leuchtspur, Pfeil, Banner), danach nur ein kleiner Pfeil,
+// wenn man lange an keiner war (nur mit Tipps). Im Bosskampf aus.
+function drawGuide(){
+  const first=!G.stUsed; if(!G.stations.length || G.bossOn || G.nextWorldT>0 || (!first && (!G.tips || G.t-G.stLast<GUIDE.again))) return;
+  const p=G.p, dist=s=>Math.hypot(s.x-p.x,s.y-p.y), st=G.stations.reduce((a,b)=>dist(b)<dist(a)?b:a), d=dist(st)||1, ux=(st.x-p.x)/d, uy=(st.y-p.y)/d;
+  const now=performance.now(), me=R3.toScreen(p.x,p.y,20), q=R3.toScreen(p.x+ux*60,p.y+uy*60,20), a=Math.atan2(q.y-me.y,q.x-me.x), top=R3.toScreen(st.x,st.y,110);
+  const seen=top.vis && top.x>30 && top.x<W-30 && top.y>H*.34 && top.y<H-30;   // oben liegen Anzeige und Tippkasten
+  const arrow=(x,y,ang,s)=>{ cx.save(); cx.translate(x,y); cx.rotate(ang); cx.scale(s,s); cx.fillStyle='#38bdf8'; cx.strokeStyle='#fff'; cx.lineWidth=4; cx.lineJoin='round'; cx.shadowColor='#0ea5e9'; cx.shadowBlur=16;
+    cx.beginPath(); cx.moveTo(34,0); cx.lineTo(4,-25); cx.lineTo(4,-10); cx.lineTo(-26,-10); cx.lineTo(-26,10); cx.lineTo(4,10); cx.lineTo(4,25); cx.closePath(); cx.stroke(); cx.fill(); cx.restore(); };
+  if(first){ cx.save(); cx.lineCap='round';   // Leuchtspur am Boden: Punkte wandern zur Lernstation
+    for(let k=70+(now/9)%45; k<Math.min(d-40,520); k+=45){ const s=R3.toScreen(p.x+ux*k,p.y+uy*k,4); if(!s.vis) continue; cx.globalAlpha=.85*Math.min(1,(k-60)/50);
+      cx.fillStyle='#7dd3fc'; cx.strokeStyle='#0c4a6e'; cx.lineWidth=2; cx.beginPath(); cx.ellipse(s.x,s.y,8,5,0,0,7); cx.stroke(); cx.fill(); } cx.restore(); }
+  const hop=Math.sin(now/170)*7;
+  if(seen) arrow(top.x, top.y-34+hop, Math.PI/2, first?1.1:.7);   // Station im Bild: Pfeil hüpft darüber
+  else { const r=(first?95:80)+hop; arrow(me.x+Math.cos(a)*r, me.y+Math.sin(a)*r, a, first?1.1:.65); }
+  if(!first) return;
+  const big='🏛️ Laufe zur ersten Lernstation!', small='Folge dem Pfeil – dort gibt es die stärksten Karten.', y=H*.74; let fs=W<700?18:24;
+  cx.textAlign='center'; cx.font=`900 ${fs}px system-ui`; while(fs>13 && cx.measureText(big).width>W-60){ fs--; cx.font=`900 ${fs}px system-ui`; }
+  const fk=Math.max(11,Math.round(fs*.62)), bw=cx.measureText(big).width; cx.font=`600 ${fk}px system-ui`; const w=Math.max(bw,cx.measureText(small).width)+40, h=fs+fk+26;
+  cx.fillStyle='#082f49e6'; cx.strokeStyle=`rgba(56,189,248,${.65+.35*Math.sin(now/220)})`; cx.lineWidth=3; cx.beginPath(); cx.roundRect((W-w)/2,y,w,h,14); cx.fill(); cx.stroke();
+  cx.fillStyle='#e0f2fe'; cx.fillText(small,W/2,y+h-10); cx.font=`900 ${fs}px system-ui`; cx.fillStyle='#fff'; cx.fillText(big,W/2,y+fs+7);
 }
 // Schadenszahlen: steigen auf und verblassen; Krit groß und gelb
 function drawNums(){

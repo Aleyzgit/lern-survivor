@@ -9,6 +9,8 @@ window.FAECHER = [
   // Gegner (Krabbelkäfer, Flackergeist …) sind in allen Fächern gleich: FOES in index.html, Modelle in modelle/
   {id: 'informatik', icon: '💻', name: 'Informatik', stufe: 'Leistungskurs Klasse 11/12',
    bosse: [['📝', 'Die Leistungskontrolle'], ['🧑‍🏫', 'Der Tutor'], ['🎓', 'Das Abitur']], sieg: 'Abitur bestanden', aufgaben: 'verteilt Hausaufgaben'},
+  {id: 'informatik8', icon: '💻', name: 'Informatik', stufe: 'Klasse 8',
+   bosse: [['🧩', 'Das Rätsel'], ['📝', 'Die Klassenarbeit'], ['👩‍🏫', 'Die Lehrkraft']], sieg: 'Lehrkraft überzeugt', aufgaben: 'teilt Aufgaben aus', adaptiv: true},
   {id: 'physik',     icon: '🧲', name: 'Physik',     stufe: 'Klasse 7',
    bosse: [['🧪', 'Das Experiment'], ['📝', 'Die Leistungskontrolle'], ['👩‍🏫', 'Die Lehrkraft']], sieg: 'Lehrkraft überzeugt', aufgaben: 'teilt Aufgaben aus'},
   {id: 'deutsch',    icon: '📖', name: 'Deutsch',    stufe: 'Klasse 10 und LK 11/12',
@@ -30,6 +32,7 @@ window.LERNBEREICHE = [
   {id: 'automaten',  fach: 'informatik', icon: '⚙️', name: 'Sprachen & Automaten'},
   {id: 'datenbank',  fach: 'informatik', icon: '🗄️', name: 'Datenmanagement'},
   {id: 'sicherheit', fach: 'informatik', icon: '🔐', name: 'Informationssicherheit'},
+  {id: 'algo8',      fach: 'informatik8', icon: '🧭', name: 'Algorithmen (Einstieg)'},
   {id: 'weihnachten', fach: 'physik',    icon: '🎄', name: 'Weihnachtsspezial'},   // nur im Dezember 2026 (oder mit ?paket-test=1), siehe weihnachten.js
   {id: 'kraefte',    fach: 'physik',     icon: '⚖️', name: 'Kräfte'},
   {id: 'lyrik',      fach: 'deutsch',    icon: '🪶', name: 'Lyrik'},

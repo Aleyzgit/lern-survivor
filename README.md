@@ -6,7 +6,7 @@ Ein kleines Survivor-Spiel für den Informatikunterricht: Gegnerwellen überlebe
 
 **Spielen:** [lern-survivor.de](https://lern-survivor.de) öffnen – läuft im Browser auf PC, Tablet und Handy, ohne Anmeldung.
 
-**Fächer:** Informatik (LK 11/12), Physik (Kl. 7, Kräfte) und Deutsch (LK 11/12, Lyrik). Link nur für ein Fach: [lern-survivor.de/?fach=physik](https://lern-survivor.de/?fach=physik) bzw. [lern-survivor.de/?fach=deutsch](https://lern-survivor.de/?fach=deutsch) – dann gibt es keine Fachauswahl. Neues Fach: in `kurs.js` eintragen, Fragen in `kurs/<id>.js`, Hefter in `heft/<id>.js`. Formeln schreibt man als `$F_G = m · g$`, Brüche als `{{Zähler|Nenner}}`, Gedichtverse als `~~Vers 1\nVers 2~~`.
+**Fächer:** Informatik (Kl. 8: Algorithmen-Einstieg, Link [?fach=informatik8](https://lern-survivor.de/?fach=informatik8); LK 11/12), Physik (Kl. 7, Kräfte) und Deutsch (LK 11/12, Lyrik). Link nur für ein Fach: [lern-survivor.de/?fach=physik](https://lern-survivor.de/?fach=physik) bzw. [lern-survivor.de/?fach=deutsch](https://lern-survivor.de/?fach=deutsch) – dann gibt es keine Fachauswahl. Neues Fach: in `kurs.js` eintragen, Fragen in `kurs/<id>.js`, Hefter in `heft/<id>.js`. Formeln schreibt man als `$F_G = m · g$`, Brüche als `{{Zähler|Nenner}}`, Gedichtverse als `~~Vers 1\nVers 2~~`.
 
 ## 🎄 Weihnachtsspezial (Physik Kl. 7, Dezember 2026)
 

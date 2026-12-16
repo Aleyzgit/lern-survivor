@@ -177,6 +177,11 @@ body.playing #dashBtn{display:block} #dashBtn.cd{opacity:.35}
   <div class="box sbox">
     <h2 style="margin-top:0">🏆 Bestenliste (dieses Gerät)</h2><div id="board"></div>
     <p class="hint">Punkte: 100 je richtige Antwort + 1 je Sekunde + 20 je Stufe des besten Streaks + 300 je geschaffte Welt + 1000 für den Sieg über den letzten Endboss (<span id="hintEnd">🎓</span>) + 5 je Sekunde in der ♾️ Nachspielzeit danach. Zusatzfragen beim Neu-Würfeln zählen nicht.</p>
+    <h2>💾 Spielstand</h2>
+    <p class="hint">Fortschritt, Hefter und Bestenliste sind nur in diesem Browser gespeichert. Als Datei kannst du sie mitnehmen, z. B. auf einen USB-Stick oder an einen anderen Rechner.</p>
+    <button class="btn" id="saveDown" style="background:#334155;color:var(--ink);font-size:16px">💾 Herunterladen</button>
+    <button class="btn" id="saveUp" style="background:#334155;color:var(--ink);font-size:16px">📂 Laden</button>
+    <input type="file" id="saveFile" accept=".json,application/json" hidden>
   </div>
 </div></div>
 
@@ -1354,6 +1359,23 @@ function start(){
 }
 $('introGo').onclick=()=>{ if(mode==='intro') resume(); };
 addEventListener('keydown', e=>{ if(mode==='intro' && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); resume(); } });
+// Spielstand als JSON-Datei: alle ls_-Einträge dieses Browsers herunterladen bzw. wieder einspielen
+const lsKeys = () => { const r=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('ls_')) r.push(k); } }catch(e){} return r; };
+$('saveDown').onclick=()=>{
+  saveProg(); const daten={}; for(const k of lsKeys()) daten[k]=localStorage.getItem(k);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'lern-survivor',version:1,datum:new Date().toISOString(),daten})],{type:'application/json'}));
+  a.download='lern-survivor-spielstand-'+new Date().toISOString().slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+$('saveUp').onclick=()=>$('saveFile').click();
+$('saveFile').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  let d=null; try{ d=JSON.parse(await f.text()); }catch(err){}
+  const ok=d&&d.app==='lern-survivor'&&d.daten&&typeof d.daten==='object'&&Object.entries(d.daten).every(([k,v])=>k.startsWith('ls_')&&typeof v==='string');
+  if(!ok){ alert('Das ist keine Spielstand-Datei von Lern-Survivor.'); return; }
+  if(!confirm('Spielstand aus der Datei laden? Dein aktueller Stand in diesem Browser wird ersetzt.')) return;
+  try{ for(const k of lsKeys()) localStorage.removeItem(k); for(const [k,v] of Object.entries(d.daten)) localStorage.setItem(k,v); }catch(err){ alert('Der Browser lässt das Speichern nicht zu.'); return; }
+  location.reload();
+};
 // Bestenliste: nur in diesem Browser (localStorage), pro Lernbereich
 const fmtT = t => { const s=Math.max(0,Math.ceil(t)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 function boardHtml(area, mark){

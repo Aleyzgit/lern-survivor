@@ -3,13 +3,30 @@
 'use strict';
 const R3 = (() => {
   const slashPool = [], slashGeo = {}, stations = []; let shield, gift;
-  let hemi, worldNow = 0, ren, scene, cam, ground, player, robeMat, hatMat, aura, bolts, lastW = 0, lastH = 0, treeKey = '';
+  let heroRing, hemi, worldNow = 0, ren, scene, cam, ground, player, robeMat, hatMat, aura, bolts, lastW = 0, lastH = 0, treeKey = '';
   const I = {};                       // Instanced Meshes
+  const DPR = {max: 2, cur: 2, avg: 16, last: 0, calm: 0};   // adaptive Auflösung (siehe render)
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
   const lam = (c, extra) => new THREE.MeshLambertMaterial(Object.assign({color: c, flatShading: true}, extra));
   const basic = (c, extra) => new THREE.MeshBasicMaterial(Object.assign({color: c}, extra));
-  function inst(name, geo, mat, n) { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; scene.add(m); I[name] = m; return m; }
+  // Instanzen: frustumCulled bleibt aus (three.js prüft nur die Kugel des ganzen Meshes) – stattdessen prüfen wir jede Instanz selbst gegen den Sichtbereich (VIEW).
+  // max = Kapazität; put/col schreiben nie darüber hinaus, done begrenzt die Anzahl (früher konnte zu viel Inhalt über den Puffer laufen)
+  function inst(name, geo, mat, n) { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.userData.max = n; scene.add(m); I[name] = m; return m; }
+  // Farben nur einmal aus dem Text lesen, danach aus dem Zwischenspeicher
+  const CC = new Map(); const cc = s => { let c = CC.get(s); if (!c) { c = new THREE.Color(s); CC.set(s, c); } return c; };
+  // Sichtbereich auf dem Boden (Rechteck um das Kamera-Trapez, mit Rand für Hügel und hohe Modelle); wird je Bild neu berechnet
+  const VIEW = {x0: -1e9, x1: 1e9, z0: -1e9, z1: 1e9}, VV = new THREE.Vector3(), VD = new THREE.Vector3();
+  function updView(groundY) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      VV.set(nx, ny, .5).unproject(cam); VD.copy(VV).sub(cam.position).normalize();
+      const t = VD.y < -1e-3 ? (groundY - cam.position.y) / VD.y : 2600, x = cam.position.x + VD.x * Math.min(t, 2600), z = cam.position.z + VD.z * Math.min(t, 2600);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    const M_ = 150; VIEW.x0 = x0 - M_; VIEW.x1 = x1 + M_; VIEW.z0 = z0 - M_ - 60; VIEW.z1 = z1 + M_;
+  }
+  const inView = (x, z, r = 0) => x + r > VIEW.x0 && x - r < VIEW.x1 && z + r > VIEW.z0 && z - r < VIEW.z1;
   // Arena: Spielfeld ±ARENA, außen Berge; innen sanfte Hügel (nur Optik, die Spiellogik bleibt flach)
   const ARENA = 1500;
   function ht(x, z) {
@@ -19,9 +36,9 @@ const R3 = (() => {
     if (e > 0) h += e * e * .006 + e * .45 + 40 * Math.sin(x / 90) * Math.cos(z / 110) * Math.min(1, e / 200);
     return h;
   }
-  function put(m, i, x, y, z, sx, sy, sz, ry = 0, rx = 0, rz = 0) { P.set(x, y + ht(x, z), z); E.set(rx, ry, rz, 'YXZ'); Qt.setFromEuler(E); S.set(sx, sy ?? sx, sz ?? sx); M.compose(P, Qt, S); m.setMatrixAt(i, M); }
-  function col(m, i, c) { m.setColorAt(i, C.set(c)); }
-  function done(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  function put(m, i, x, y, z, sx, sy, sz, ry = 0, rx = 0, rz = 0) { if (i >= m.userData.max) return; P.set(x, y + ht(x, z), z); E.set(rx, ry, rz, 'YXZ'); Qt.setFromEuler(E); S.set(sx, sy ?? sx, sz ?? sx); M.compose(P, Qt, S); m.setMatrixAt(i, M); }
+  function col(m, i, c) { if (i < m.userData.max) m.setColorAt(i, cc(c)); }
+  function done(m, n) { m.count = Math.min(n, m.userData.max); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   function hash(i, j) { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
 
   // Welten: Boden, Himmel und Deko-Farben
@@ -49,7 +66,8 @@ const R3 = (() => {
   }
 
   function init(canvas) {
-    ren = new THREE.WebGLRenderer({canvas, antialias: true}); ren.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    ren = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'}); DPR.max = Math.min(2, devicePixelRatio || 1); DPR.cur = DPR.max; ren.setPixelRatio(DPR.cur);
+    ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;   // weichere Lichter, kräftigere Farben
     scene = new THREE.Scene(); scene.background = new THREE.Color('#a7d8f0'); scene.fog = new THREE.Fog('#a7d8f0', 1000, 2300);
     cam = new THREE.PerspectiveCamera(48, 1, 10, 4000);
     hemi = new THREE.HemisphereLight('#eaf6ff', '#4a6b2a', 1.4); scene.add(hemi);
@@ -85,7 +103,12 @@ const R3 = (() => {
     inst('rock', new THREE.DodecahedronGeometry(14, 0).translate(0, 6, 0), lam('#9ca3af'), 300);
 
     // Schatten (Klecks unter allen Figuren)
-    inst('shadow', new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), basic('#000', {transparent: true, opacity: .22, depthWrite: false}), 800);
+    { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.55, 'rgba(0,0,0,.32)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      inst('shadow', new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false}), 800); }   // weicher Schatten statt harter Scheibe
+    // Markierung unter dem Helden: Ring in Klassenfarbe – man findet sich auch im dichtesten Gedränge sofort
+    heroRing = new THREE.Mesh(new THREE.RingGeometry(19, 23, 40).rotateX(-Math.PI / 2), basic('#ffd166', {transparent: true, opacity: .75, depthWrite: false, fog: false}));
+    heroRing.renderOrder = 2; scene.add(heroRing);
 
     // Zauberer
     player = new THREE.Group();
@@ -130,7 +153,8 @@ const R3 = (() => {
     inst('l_trank', new THREE.CylinderGeometry(5, 8, 18, 10).translate(0, 9, 0), lam('#f472b6', {emissive: '#831843'}), 20);
     inst('owl', new THREE.SphereGeometry(9, 10, 8).scale(1, 1.15, .9).translate(0, 0, 0), lam('#a16207', {emissive: '#3b2005'}), 12);
     inst('pool', new THREE.CylinderGeometry(1, 1, 1, 20), basic('#84cc16', {transparent: true, opacity: .35, depthWrite: false}), 40);
-    inst('fx', new THREE.SphereGeometry(1, 12, 8), basic('#fff', {transparent: true, opacity: .45, depthWrite: false}), 120);
+    inst('fx', new THREE.SphereGeometry(1, 12, 8), basic('#fff', {transparent: true, opacity: .4, depthWrite: false, blending: THREE.AdditiveBlending}), 120);   // additiv: dunklere Farbe = schwächer (für große Explosionen)
+    inst('welle', new THREE.RingGeometry(.55, 1, 36).rotateX(-Math.PI / 2), basic('#fff', {transparent: true, opacity: .7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide}), 200);   // Flutwelle als Ring statt voller Kugel
     inst('meteor', new THREE.DodecahedronGeometry(1, 0), lam('#78350f', {emissive: '#7c2d12'}), 20);
     inst('mark', new THREE.RingGeometry(.92, 1, 32).rotateX(-Math.PI / 2), basic('#f97316', {transparent: true, opacity: .7, depthWrite: false}), 20);
 
@@ -172,6 +196,17 @@ const R3 = (() => {
   // 3D-Modelle aus modelle/*.glb (von tools/meshy.py). Fehlt eine Datei, bleiben die einfachen Formen.
   // Kleiner GLB-Leser: erstes Dreiecksnetz, Position/Normale/UV, Farbtextur. Modell wird auf Höhe 1 gebracht, Fuß auf y = 0.
   const MOD = {};
+  const FOE_MESH = ['bug', 'glitch', 'lock', 'boss', 'abi', 'spam', 'fork', 'over', 'tutor'];   // + k_lo, sobald das vereinfachte Modell da ist
+  // Randlicht (Rim Light): Kanten, die von der Kamera wegzeigen, hellen leicht auf – Figuren lösen sich so besser vom Boden,
+  // gerade in Gedränge und auf hellem Wüsten- und Eisboden. Wird in den Lambert-Shader eingehängt, kostet fast nichts.
+  function rim(mat, col = '#fff6e0', k = .42, pw = 2.4) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); sh.uniforms.rimCol = {value: new THREE.Color(col)}; sh.uniforms.rimK = {value: k};
+      sh.fragmentShader = 'uniform vec3 rimCol;\nuniform float rimK;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+        '#include <dithering_fragment>\n  { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); gl_FragColor.rgb += rimCol * pow(fr, ' + pw.toFixed(1) + ') * rimK; }'); };
+    mat.customProgramCacheKey = () => 'rim' + col + k + pw; mat.needsUpdate = true; return mat;
+  }
+  const tris = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const FOE_K = {bug: 2.1, glitch: 1.6, lock: 1.3, spam: 1.5, fork: 1.5, over: 1.5, boss: 1.3, tutor: 1.3, abi: 1.3};   // Modellgröße × Radius
   async function loadGlb(url) {
     const r = await fetch(url); if (!r.ok) return null;
@@ -214,7 +249,7 @@ const R3 = (() => {
     root.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });   // Größe mit Skelett
     if (box.isEmpty()) box.setFromObject(root);
     const h = box.max.y - box.min.y || 1;
-    root.traverse(o => { if (o.isMesh) { o.material = mat = new THREE.MeshLambertMaterial({map: o.material.map, emissive: '#000'}); o.frustumCulled = false; } });
+    root.traverse(o => { if (o.isMesh) { o.material = mat = rim(new THREE.MeshLambertMaterial({map: o.material.map, emissive: '#000'}), '#fff3d1', .5); o.frustumCulled = false; } });
     root.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     const wrap = new THREE.Group(); wrap.add(root); wrap.scale.setScalar(72 / h); wrap.visible = false; player.add(wrap);
     const H = {wrap, mat, mixer: new THREE.AnimationMixer(root), act: {}, cur: null};
@@ -263,7 +298,7 @@ const R3 = (() => {
     root.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
     if (box.isEmpty()) box.setFromObject(root);
     const w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) || 1;
-    root.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshLambertMaterial({map: o.material.map, emissive: '#000'}); o.frustumCulled = false; } });
+    root.traverse(o => { if (o.isMesh) { o.material = rim(new THREE.MeshLambertMaterial({map: o.material.map, emissive: '#000'}), '#ffd9a8', .55); o.frustumCulled = false; } });
     root.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     const wrap = new THREE.Group(), inner = new THREE.Group(); inner.add(root); inner.scale.setScalar(2 / w); wrap.add(inner); wrap.visible = false; scene.add(wrap);
     const B = {wrap, mixer: new THREE.AnimationMixer(root), act: {}, cur: null, t: 0, mats: []};
@@ -307,7 +342,8 @@ const R3 = (() => {
       await Promise.all(Object.keys(FOE_K).map(async k => {
         const m = await loadGlb('modelle/' + k + '.glb'); if (!m) return;
         const bb = m.geo.boundingBox, w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) || 1;   // Breite → 2 (wie die Kugel mit Radius 1)
-        m.geo.scale(2 / w, 2 / w, 2 / w); I[k].geometry.dispose(); I[k].geometry = m.geo; I[k].material = m.mat; MOD[k] = m;
+        m.geo.scale(2 / w, 2 / w, 2 / w); rim(m.mat); I[k].geometry.dispose(); I[k].geometry = m.geo; I[k].material = m.mat; MOD[k] = m;
+        if (!/^(boss|tutor|abi)$/.test(k)) { const lo = decimate(m.geo, 16); if (tris(lo) < tris(m.geo) * .6) { inst(k + '_lo', lo, m.mat, I[k].userData.max); FOE_MESH.push(k + '_lo'); } }
       }));
     } catch (err) { console.warn('3D-Modelle nicht geladen:', err); }
   }
@@ -350,13 +386,17 @@ const R3 = (() => {
   // ---- Effekte: Partikel leben nur in der Darstellung ----
   const PT = [], seenFx = new WeakSet(), lastFlash = new WeakMap(); let fxT = 0;
   const GLOW_RX = -.64;   // Leuchtflächen schauen zur Kamera
-  function emit(x, y, z, vx, vy, vz, life, size, col) { if (PT.length < 700) PT.push({x, y, z, vx, vy, vz, life, max: life, size, c: new THREE.Color(col)}); }
+  // Partikel: Objekte werden wiederverwendet (POOL), Farben kommen aus dem Cache – keine neuen Objekte je Funke
+  const POOL = [];
+  function emit(x, y, z, vx, vy, vz, life, size, col) { if (PT.length >= 700 || !inView(x, z, 40)) return; const q = POOL.pop() || {}; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.life = life; q.max = life; q.size = size; q.c = cc(col); PT.push(q); }
   function burst(x, y, z, n, sp, col, size = 9, life = .45) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (.4 + Math.random() * .6); emit(x, y, z, Math.cos(a) * v, 30 + Math.random() * 80, Math.sin(a) * v, life * (.6 + Math.random() * .6), size, col); } }
   function effects(G, t) {
     const dt = Math.min(.1, Math.max(0, G.t - fxT)); fxT = G.t;
     const g = I.glow; let n = 0;
-    const glow = (x, y, z, s, col, k = 1) => { if (n >= 1400) return; put(g, n, x, y, z, s, s, s, 0, GLOW_RX); g.setColorAt(n++, C.set(col).multiplyScalar(k)); };
-    if (dt > 0) for (const s of G.shots) {
+    const glow = (x, y, z, s, col, k = 1) => { if (n >= 1400 || !inView(x, z, s)) return; put(g, n, x, y, z, s, s, s, 0, GLOW_RX); g.setColorAt(n++, C.copy(cc(col)).multiplyScalar(k)); };
+    // Viele Geschosse: Schweif-Partikel nur für einen Teil davon (sieht gleich aus, kostet aber nicht mehr mit jedem Upgrade)
+    const trail = Math.min(1, 140 / Math.max(1, G.shots.length));
+    if (dt > 0) for (const s of G.shots) { if (trail < 1 && Math.random() > trail) continue;
       if (s.kind === 'pfeil') emit(s.x, 18, s.y, 0, 0, 0, .22, 10, s.crit ? '#fde047' : '#67e8f9');
       else if (s.kind === 'klinge') emit(s.x, 18, s.y, 0, 0, 0, .18, 14, '#e5e7eb');
       else if (s.kind === 'feder') emit(s.x, 18, s.y, 0, 0, 0, .2, 8, '#fef3c7');
@@ -366,19 +406,21 @@ const R3 = (() => {
     }
     if (dt > 0) for (const m of G.meteors) { const k = m.t / m.max; emit(m.x + 120 * k + (Math.random() - .5) * 14, 12 + 420 * k, m.y - 60 * k, 0, 30, 0, .4, 26, '#f97316'); }
     if (dt > 0) for (const o of G.pools) if (Math.random() < dt * o.R / 18) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * o.R; emit(o.x + Math.cos(a) * r, 3, o.y + Math.sin(a) * r, 0, 25, 0, .6, 8, '#a3e635'); }
-    for (const f of G.fx) if (!seenFx.has(f)) { seenFx.add(f); burst(f.x, 14, f.y, Math.min(18, 6 + f.r / 6), f.r * 2.2, f.col, 10); }
-    if (dt > 0) for (const e of G.en) { const lf = lastFlash.get(e) || 0; if (e.flash > lf + .01) burst(e.x, e.r, e.y, 4, 110, '#fde68a', 6, .25); lastFlash.set(e, e.flash); }
+    for (const f of G.fx) if (!seenFx.has(f)) { seenFx.add(f); if (inView(f.x, f.y, f.r)) burst(f.x, 14, f.y, Math.min(18, 6 + f.r / 6), f.r * 2.2, f.col, 10); }
+    if (dt > 0) { const sparks = G.en.length > 180 ? 2 : 4; for (const e of G.en) { const lf = lastFlash.get(e) || 0; if (e.flash > lf + .01 && inView(e.x, e.y, 20)) burst(e.x, e.r, e.y, sparks, 110, '#fde68a', 6, .25); lastFlash.set(e, e.flash); } }
     // Partikel bewegen und zeichnen
     for (const p of PT) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 60 * dt; p.vx *= .96; p.vz *= .96; }
-    for (let i = PT.length - 1; i >= 0; i--) if (PT[i].life <= 0) PT.splice(i, 1);
-    for (const p of PT) { const k = p.life / p.max; if (n < 1400) { put(g, n, p.x, p.y, p.z, p.size * (.4 + .6 * k), p.size * (.4 + .6 * k), 1, 0, GLOW_RX); g.setColorAt(n++, C.copy(p.c).multiplyScalar(k)); } }
-    // feste Leuchtpunkte
+    for (let i = PT.length - 1; i >= 0; i--) if (PT[i].life <= 0) { POOL.push(PT[i]); PT[i] = PT[PT.length - 1]; PT.pop(); }   // tauschen statt splice
+    const pk = Math.min(1, 260 / Math.max(1, PT.length));
+    for (const p of PT) { const q = p.life / p.max, k = q * pk; if (n < 1400 && inView(p.x, p.z, 20)) { put(g, n, p.x, p.y, p.z, p.size * (.4 + .6 * q), p.size * (.4 + .6 * q), 1, 0, GLOW_RX); g.setColorAt(n++, C.copy(p.c).multiplyScalar(k)); } }
+    // feste Leuchtpunkte – bei sehr vielen Geschossen gedämpft: additive Lichter addieren sich sonst zu einer weißen Fläche
+    const gk = Math.min(1, Math.sqrt(90 / Math.max(1, G.shots.length + G.fx.length)));
     for (const s of G.shots) {
-      if (s.kind === 'pfeil') glow(s.x, 18, s.y, 26, s.crit ? '#fde047' : '#22d3ee', .9);
-      else if (s.kind === 'klinge') glow(s.x, 18, s.y, s.r * 3, '#cbd5e1', .6);
-      else if (s.kind === 'feder') glow(s.x, 18, s.y, 18, '#fef3c7', .7);
-      else if (s.kind === 'welle') glow(s.x, 10, s.y, s.r * 2.6, '#38bdf8', .7);
-      else { glow(s.x, 22, s.y, s.r * 7, s.crit ? '#fde047' : '#f97316'); glow(s.x, 22, s.y, s.r * 2.6, '#fff7d6'); }
+      if (s.kind === 'pfeil') glow(s.x, 18, s.y, 26, s.crit ? '#fde047' : '#22d3ee', .9 * gk);
+      else if (s.kind === 'klinge') glow(s.x, 18, s.y, s.r * 3, '#cbd5e1', .6 * gk);
+      else if (s.kind === 'feder') glow(s.x, 18, s.y, 18, '#fef3c7', .7 * gk);
+      else if (s.kind === 'welle') glow(s.x, 10, s.y, Math.min(s.r * 2.6, 180), '#38bdf8', .7 * gk);
+      else { glow(s.x, 22, s.y, s.r * 7, s.crit ? '#fde047' : '#f97316', gk); glow(s.x, 22, s.y, s.r * 2.6, '#fff7d6', gk); }
     }
     for (const m of G.meteors) { const k = m.t / m.max; glow(m.x + 120 * k, 12 + 420 * k, m.y - 60 * k, 90, '#fb923c'); glow(m.x, 3, m.y, m.R * 1.4, '#f97316', .25 + .5 * (1 - k)); }
     for (const s of (G.eshots || [])) glow(s.x, 16, s.y, s.r * 4.5, s.col || '#f43f5e', .8);
@@ -391,16 +433,46 @@ const R3 = (() => {
       for (let j = 1; j <= k; j++) { const u = j / k; glow(b.x1 + (b.x2 - b.x1) * u, 20, b.y1 + (b.y2 - b.y1) * u, 26 - 8 * u, '#fef08a', .8); } }
     const ew = G.p.w && G.p.w.eule; if (ew && ew.owls) for (const o of ew.owls) glow(o.x, 40, o.y, 40, '#fde68a', .4);
     const fw = G.p.w && G.p.w.frost; if (fw && fw.pts) for (const q of fw.pts) glow(q.x, 20, q.y, 34, '#7dd3fc', .7);
-    let nw = 0; for (const f of G.fx) { const k = f.life / f.max; glow(f.x, 14, f.y, f.r * (1.4 + (1 - k)), f.col, k * .9);
-      if (nw < 120) { put(I.wave, nw, f.x, 2, f.y, f.r * (.3 + 1.1 * (1 - k)), 1, f.r * (.3 + 1.1 * (1 - k))); I.wave.setColorAt(nw++, C.set(f.col).multiplyScalar(k)); } }
+    let nw = 0; for (const f of G.fx) { const k = f.life / f.max; glow(f.x, 14, f.y, Math.min(260, f.r * (1.4 + (1 - k))), f.col, k * .9 * gk * Math.min(1, 90 / f.r));
+      if (nw < 120 && inView(f.x, f.y, f.r * 1.5)) { put(I.wave, nw, f.x, 2, f.y, f.r * (.3 + 1.1 * (1 - k)), 1, f.r * (.3 + 1.1 * (1 - k))); I.wave.setColorAt(nw++, C.copy(cc(f.col)).multiplyScalar(k)); } }
     done(I.wave, nw); done(g, n);
   }
 
+  // Adaptive Auflösung: Läuft das Spiel länger unter ~45 Bildern/s, wird die interne Auflösung in Schritten gesenkt (bis 0,75);
+  // läuft es wieder flüssig, steigt sie langsam zurück. Bei schwachen Grafikchips (Schul-Laptops, Tablets) hilft das am meisten.
+  function adaptRes() {
+    const now = performance.now(), d = DPR.last ? Math.min(100, now - DPR.last) : 16; DPR.last = now;
+    DPR.avg += (d - DPR.avg) * .05; DPR.calm = Math.max(0, DPR.calm - d);
+    if (DPR.calm > 0) return;
+    let want = DPR.cur;
+    if (DPR.avg > 22 && DPR.cur > .75) want = Math.max(.75, DPR.cur - .25);
+    else if (DPR.avg < 14.5 && DPR.cur < DPR.max) want = Math.min(DPR.max, DPR.cur + .25);
+    if (want !== DPR.cur) { DPR.cur = want; ren.setPixelRatio(want); ren.setSize(lastW, lastH, false); DPR.calm = want < DPR.max ? 2500 : 1500; DPR.avg = 16; }
+  }
+  // Vereinfachtes Modell (Level of Detail) per Vertex-Clustering: Ecken in derselben Rasterzelle (und mit ähnlicher Texturkoordinate)
+  // werden zu einer verschmolzen, entartete Dreiecke fallen weg. Aus ~4000 Dreiecken werden so einige Hundert.
+  function decimate(geo, cells) {
+    const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, idx = geo.index ? geo.index.array : null;
+    const bb = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox), sx = (bb.max.x - bb.min.x) / cells || 1, sy = (bb.max.y - bb.min.y) / cells || 1, sz = (bb.max.z - bb.min.z) / cells || 1;
+    const rep = new Int32Array(pos.count), keyOf = new Map(), keep = [];
+    for (let i = 0; i < pos.count; i++) {
+      const k = (((pos.getX(i) - bb.min.x) / sx) | 0) + ',' + (((pos.getY(i) - bb.min.y) / sy) | 0) + ',' + (((pos.getZ(i) - bb.min.z) / sz) | 0) + (uv ? ',' + ((uv.getX(i) * 5) | 0) + ',' + ((uv.getY(i) * 5) | 0) : '');
+      let r = keyOf.get(k); if (r === undefined) { r = keep.length; keyOf.set(k, r); keep.push(i); } rep[i] = r;
+    }
+    const tri = [], nI = idx ? idx.length : pos.count;
+    for (let t = 0; t < nI; t += 3) { const a = rep[idx ? idx[t] : t], b = rep[idx ? idx[t + 1] : t + 1], c = rep[idx ? idx[t + 2] : t + 2]; if (a !== b && b !== c && a !== c) tri.push(a, b, c); }
+    const out = new THREE.BufferGeometry(), copy = (attr, n) => { const a = new Float32Array(keep.length * n); keep.forEach((v, j) => { for (let q = 0; q < n; q++) a[j * n + q] = attr.array[v * n + q]; }); return new THREE.BufferAttribute(a, n); };
+    out.setAttribute('position', copy(pos, 3)); if (nor) out.setAttribute('normal', copy(nor, 3)); if (uv) out.setAttribute('uv', copy(uv, 2));
+    out.setIndex(keep.length > 65535 ? new THREE.Uint32BufferAttribute(tri, 1) : new THREE.Uint16BufferAttribute(tri, 1));
+    out.computeBoundingBox(); return out;
+  }
   const FOE_COL = {bug: '#ef4444', glitch: '#e879f9', lock: '#94a3b8', boss: '#dc2626', abi: '#a78bfa', spam: '#facc15', fork: '#4ade80', over: '#fb923c', tutor: '#f59e0b'};
   function render(G, W, H) {
     if (W !== lastW || H !== lastH) { ren.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); lastW = W; lastH = H; }
     const p = G.p, t = G.t;
     const ph = ht(p.x, p.y); cam.position.set(p.x, 400 + ph, p.y + 470); cam.lookAt(p.x, 20 + ph, p.y - 40);
+    cam.updateMatrixWorld(); updView(ph - 60);
+    adaptRes();
     placeTrees(p);
 
     // Zauberer
@@ -408,15 +480,22 @@ const R3 = (() => {
     animHero(G);
     player.rotation.y = Math.atan2(p.dx, p.dy);
     robeMat.emissive.set(p.hurtT > 0 ? '#991b1b' : '#000');
+    heroRing.position.set(p.x, ph + 1.2, p.y); heroRing.rotation.y = t * .8; heroRing.material.opacity = p.hurtT > 0 ? .95 : .55 + .15 * Math.sin(t * 4);
+    heroRing.material.color.copy(cc(p.hurtT > 0 ? '#f87171' : RING_COL));
     let sh = 0; put(I.shadow, sh++, p.x, .5, p.y, 16);
 
     // Gegner
-    const n = {bug: 0, glitch: 0, lock: 0, boss: 0, abi: 0, spam: 0, fork: 0, over: 0, tutor: 0}; let ne = 0, ncap = 0;
+    const n = {}; for (const k of FOE_MESH) n[k] = 0; let ne = 0, ncap = 0;
+    // LOD: Gegner weit weg – oder sehr viele auf einmal – bekommen das vereinfachte Modell (k_lo, etwa ein Fünftel der Dreiecke)
+    const crowd = G.en.length > 140, hiR2 = (crowd ? 300 : 560) ** 2;
     for (const e of G.en) {
-      const m = I[e.type], i = n[e.type]++, r = e.r, ry = Math.atan2(p.x - e.x, p.y - e.y);
+      if (!inView(e.x, e.y, e.r * 3)) continue;   // außerhalb des Bildes: gar nicht erst zeichnen
+      const lo = I[e.type + '_lo'] && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 > hiR2 && !e.elite, key = lo ? e.type + '_lo' : e.type;
+      const m = I[key], i = n[key]++, r = e.r, ry = Math.atan2(p.x - e.x, p.y - e.y);
       let y = r, sx = r, sy = r, sz = r;
       if (MOD[e.type]) {   // 3D-Modell: zum Zauberer drehen, leicht hüpfen; Treffer = kurz größer, Textur nur leicht tönen
-        const big = e.type === 'boss' || e.type === 'tutor' || e.type === 'abi', s = r * FOE_K[e.type] * (e.flash > 0 ? (big ? 1.06 : 1.2) : 1);
+        const age = e.born === undefined ? 9 : t - e.born, pop = age >= .3 ? 1 : (q => 1 + 2.2 * (q - 1) ** 3 + 1.2 * (q - 1) ** 2)(Math.max(.01, age / .3));   // beim Erscheinen kurz „aufploppen“
+        const big = e.type === 'boss' || e.type === 'tutor' || e.type === 'abi', s = r * FOE_K[e.type] * pop * (e.flash > 0 ? (big ? 1.06 : 1.2) : 1);
         const ph = e.x * .013 + e.y * .007; let sx2 = s, sy2 = s, sz2 = s, rx = 0, rz = 0; y = 0;
         switch (e.type) {   // Bewegung ohne Skelett: wackeln, watscheln, quetschen, rollen
           case 'bug': { const f = Math.sin(t * 16 + ph * 9); sx2 = s * (1 + f * .14); sy2 = s * (1 - f * .06); y = r * .9 + Math.sin(t * 4 + ph * 5) * 4 + f * 2; rz = Math.sin(t * 3 + ph * 7) * .1; break; }   // Fledermaus: flattert und schwebt
@@ -427,7 +506,7 @@ const R3 = (() => {
           case 'over': if (e.dash > 0) { rx = t * 22; y = r * .5; } else if (e.tele > 0) { sy2 = s * .82; rz = Math.sin(t * 60) * .08; } else { rz = Math.sin(t * 14 + ph * 5) * .12; y = Math.abs(Math.sin(t * 14 + ph * 5)) * 3; } break;
           default: rz = Math.sin(t * 3.2) * .07; y = Math.abs(Math.sin(t * 3.2)) * 5; if (e.tele > 0) { sy2 = s * .9; rx = -.12; } else if (e.dash > 0) rx = .22;   // Bosse: stapfen, ducken vor dem Sturm
         }
-        if (bossAnim(e, s, ry)) { n[e.type]--; put(I.shadow, sh++, e.x, .5, e.y, r * 1.1); continue; }
+        if (bossAnim(e, s, ry)) { n[key]--; put(I.shadow, sh++, e.x, .5, e.y, r * 1.1); continue; }
         put(m, i, e.x, y, e.y, sx2, sy2, sz2, ry, rx, rz);
         col(m, i, e.flash > 0 ? '#ffd4d4' : e.elite ? '#ffd166' : e.slow > 0 && !big ? '#9ddcff' : e.dash > 0 ? '#ffe9a8' : '#ffffff');
         put(I.shadow, sh++, e.x, .5, e.y, r * 1.1);
@@ -446,24 +525,25 @@ const R3 = (() => {
       const big = e.type === 'boss' || e.type === 'tutor' || e.type === 'abi';   // Bosse nur leicht aufhellen, sonst blinken sie dauerhaft weiß
       col(m, i, e.flash > 0 ? (big ? (e.type === 'tutor' ? '#fde68a' : e.type === 'abi' ? '#ddd6fe' : '#f87171') : '#ffffff') : e.slow > 0 && !big ? '#7dd3fc' : e.dash > 0 ? '#fde047' : FOE_COL[e.type]);
       put(I.shadow, sh++, e.x, .5, e.y, r * 1.1);
-      if (e.type !== 'boss' && e.type !== 'spam') for (const s of [-1, 1]) {   // Augen Richtung Zauberer
+      if (e.type !== 'boss' && e.type !== 'spam') for (let s = -1; s <= 1; s += 2) {   // Augen Richtung Zauberer
         const ex = e.x + Math.sin(ry) * r * .9 + Math.cos(ry) * s * r * .35, ez = e.y + Math.cos(ry) * r * .9 - Math.sin(ry) * s * r * .35;
         put(I.eye, ne++, ex, y + r * .25, ez, Math.max(1.6, r * .16));
       }
     }
     for (const k in n) done(I[k], n[k]); done(I.eye, ne); done(I.cap, ncap);
     for (const k in BA) { const B = BA[k]; if (!B.seen) B.wrap.visible = false; B.seen = false; const d = Math.min(.1, Math.max(0, t - B.t)); B.t = t; B.mixer.update(d); }
-    let neb = 0; for (const s of (G.eshots || [])) { put(I.eshot, neb, s.x, 16, s.y, s.r); col(I.eshot, neb++, s.col || '#f43f5e'); } done(I.eshot, neb);
+    let neb = 0; for (const s of (G.eshots || [])) { if (!inView(s.x, s.y, 20)) continue; put(I.eshot, neb, s.x, 16, s.y, s.r); col(I.eshot, neb++, s.col || '#f43f5e'); } done(I.eshot, neb);
 
     // Geschosse
-    let nf = 0, na = 0, nb = 0;
+    let nf = 0, na = 0, nb = 0, nwl = 0;
     for (const s of G.shots) {
+      if (!inView(s.x, s.y, s.r + 20)) continue;
       if (s.kind === 'pfeil' || s.kind === 'feder') { put(I.arrow, na, s.x, 18, s.y, s.kind === 'feder' ? .7 : 1, s.kind === 'feder' ? .7 : 1, 1, Math.atan2(s.vx, s.vy)); col(I.arrow, na++, s.crit ? '#fde047' : s.kind === 'feder' ? '#f5f5f4' : '#67e8f9'); }
-      else if (s.kind === 'welle') { put(I.fire, nf, s.x, 8, s.y, s.r, s.r * .35, s.r); col(I.fire, nf++, s.crit ? '#fde047' : '#38bdf8'); }
+      else if (s.kind === 'welle') { put(I.welle, nwl, s.x, 6, s.y, s.r, 1, s.r); I.welle.setColorAt(Math.min(nwl++, 199), C.copy(cc(s.crit ? '#fde047' : '#38bdf8')).multiplyScalar(Math.min(1, 140 / s.r))); }
       else if (s.kind === 'klinge') { put(I.blade, nb, s.x, 18, s.y, s.r, s.r, s.r, t * 18); col(I.blade, nb++, s.crit ? '#fde047' : '#e5e7eb'); }
       else { put(I.fire, nf, s.x, 22, s.y, s.r); col(I.fire, nf++, s.crit ? '#fde047' : '#fb923c'); }
     }
-    done(I.fire, nf); done(I.arrow, na); done(I.blade, nb);
+    done(I.fire, nf); done(I.arrow, na); done(I.blade, nb); done(I.welle, nwl);
 
     let no = 0; const ow = p.w.eule; if (ow && ow.owls) for (const o of ow.owls) put(I.owl, no++, o.x, 40 + Math.sin(t * 6 + o.x * .01) * 4, o.y, 1, 1, 1, t * 2);
     done(I.owl, no);
@@ -473,12 +553,13 @@ const R3 = (() => {
 
     let ng = 0, nc = 0;
     for (const g of G.gems) {
+      if (!inView(g.x, g.y, 12)) continue;
       if (g.gold) { if (nc < 200) put(I.coin, nc++, g.x, 9 + Math.sin(t * 4 + g.x) * 2, g.y, 1, 1, 1, t * 3 + g.x); continue; }
       if (ng >= 450) continue;
       put(I.gem, ng, g.x, 8 + Math.sin(t * 4 + g.x) * 2, g.y, 1, 1, 1, t * 2 + g.y); col(I.gem, ng++, g.heal ? '#4ade80' : g.v >= 4 ? '#a78bfa' : '#22d3ee');
     }
     done(I.gem, ng); done(I.coin, nc);
-    let nk = 0; for (const c of G.chests) { for (const k of MOD.kiste ? ['chest'] : ['chest', 'lid', 'band']) put(I[k], nk, c.x, 0, c.y, 1, 1, 1, .3); put(I.shadow, sh++, c.x, .5, c.y, 24); nk++; }
+    let nk = 0; for (const c of G.chests) { if (!inView(c.x, c.y, 40)) continue; for (const k of MOD.kiste ? ['chest'] : ['chest', 'lid', 'band']) put(I[k], nk, c.x, 0, c.y, 1, 1, 1, .3); put(I.shadow, sh++, c.x, .5, c.y, 24); nk++; }
     for (const k of ['chest', 'lid', 'band']) done(I[k], MOD.kiste && k !== 'chest' ? 0 : nk);
 
     const gf = G.xg && G.xg.gift; gift.visible = !!gf;
@@ -486,12 +567,12 @@ const R3 = (() => {
     stations.forEach((g, i) => { const st = (G.stations || [])[i]; g.visible = !!st; if (!st) return;
       g.position.set(st.x, ht(st.x, st.y), st.y); g.userData.gem.position.y = 66 + Math.sin(t * 3 + i) * 5; g.userData.gem.rotation.y = t * 2; });
     const nl = {magnet: 0, bombe: 0, trank: 0};
-    for (const l of (G.loot || [])) { const k = 'l_' + l.kind; if (nl[l.kind] < 20) put(I[k], nl[l.kind]++, l.x, 4 + Math.sin(t * 3 + l.x) * 3, l.y, 1, 1, 1, t * 1.5); }
+    for (const l of (G.loot || [])) { const k = 'l_' + l.kind; if (nl[l.kind] < 20 && inView(l.x, l.y, 30)) put(I[k], nl[l.kind]++, l.x, 4 + Math.sin(t * 3 + l.x) * 3, l.y, 1, 1, 1, t * 1.5); }
     for (const k in nl) done(I['l_' + k], nl[k]);
-    let np = 0; for (const o of G.pools) put(I.pool, np++, o.x, 1, o.y, o.R, 1, o.R); done(I.pool, np);
-    let nx = 0; for (const f of G.fx) { const k = 1 - f.life / f.max; put(I.fx, nx, f.x, 10, f.y, f.r * (.6 + k * .6), f.r * (.4 + k * .4), f.r * (.6 + k * .6)); col(I.fx, nx++, f.col); }
+    let np = 0; for (const o of G.pools) if (inView(o.x, o.y, o.R)) put(I.pool, np++, o.x, 1, o.y, o.R, 1, o.R); done(I.pool, np);
+    let nx = 0; for (const f of G.fx) { if (!inView(f.x, f.y, f.r * 1.3)) continue; const k = 1 - f.life / f.max; put(I.fx, nx, f.x, 10, f.y, f.r * (.6 + k * .6), f.r * (.4 + k * .4), f.r * (.6 + k * .6)); if (nx < 120) I.fx.setColorAt(nx, C.copy(cc(f.col)).multiplyScalar((1 - k) * Math.min(1, 70 / f.r))); nx++; }
     done(I.fx, nx);
-    let nm = 0; for (const m of G.meteors) { const k = m.t / m.max; put(I.meteor, nm, m.x + 120 * k, 12 + 420 * k, m.y - 60 * k, 14, 14, 14, t * 5); put(I.mark, nm++, m.x, 1.5, m.y, m.R); }
+    let nm = 0; for (const m of G.meteors) { if (!inView(m.x, m.y, m.R + 140)) continue; const k = m.t / m.max; put(I.meteor, nm, m.x + 120 * k, 12 + 420 * k, m.y - 60 * k, 14, 14, 14, t * 5); put(I.mark, nm++, m.x, 1.5, m.y, m.R); }
     done(I.meteor, nm); done(I.mark, nm);
     done(I.shadow, sh);
     effects(G, t);
@@ -503,13 +584,13 @@ const R3 = (() => {
       if (!slashGeo[key]) slashGeo[key] = new THREE.RingGeometry(.35, 1, 24, 1, -s.half, s.half * 2).rotateX(-Math.PI / 2);
       m.geometry = slashGeo[key]; m.position.set(s.x, 14 + ht(s.x, s.y), s.y); m.rotation.y = -s.a;
       const k = 1 - s.life / s.max; m.scale.setScalar(s.R * (.75 + .25 * k));
-      m.material.opacity = .7 * (s.life / s.max); m.material.color.set(s.crit ? '#fde047' : '#f1f5f9');
+      m.material.opacity = .7 * (s.life / s.max) * Math.min(1, (170 / s.R) ** 1.5);   // riesige Hiebe nur noch angedeutet m.material.color.set(s.crit ? '#fde047' : '#f1f5f9');
     });
     const sw = p.w.schild;
     if (sw && sw.layers > 0) { shield.visible = true; shield.position.set(p.x, ph, p.y); shield.scale.set(34, 52, 34); shield.material.opacity = .08 + .08 * sw.layers; }
     else shield.visible = false;
 
-    if (p.w.aura) { aura.visible = true; aura.position.set(p.x, ph + 1, p.y); const R = p.w.aura.R || 60; aura.scale.set(R, 1, R); } else aura.visible = false;
+    if (p.w.aura) { aura.visible = true; aura.position.set(p.x, ph + 1, p.y); const R = p.w.aura.R || 60; aura.scale.set(R, 1, R); aura.material.opacity = .18 * Math.min(1, 220 / R); } else aura.visible = false;
 
     // Blitze als Linien
     const a = bolts.geometry.attributes.position.array; let v = 0;
@@ -523,7 +604,8 @@ const R3 = (() => {
   }
 
   function toScreen(x, y, h) { P.set(x, h + ht(x, y), y).project(cam); return {x: (P.x + 1) / 2 * lastW, y: (1 - P.y) / 2 * lastH, vis: P.z < 1}; }
-  function setLook(robe, hat) { if (MOD.held) return; robeMat.color.set(robe); hatMat.color.set(hat); }
+  let RING_COL = '#ffd166';
+  function setLook(robe, hat) { RING_COL = '#' + new THREE.Color(robe).lerp(cc('#ffffff'), .45).getHexString(); if (MOD.held) return; robeMat.color.set(robe); hatMat.color.set(hat); }
   // Umgebung je Welt aus Meshy-Modellen (modelle/<w|d|e>_<baum|tanne|busch|fels>.glb); fehlt eins, bleibt die einfache Form
   const ENV = {}, ENV_ORIG = {}, ENV_FILE = {oak: 'baum', pine: 'tanne', bush: 'busch', rock: 'fels'}, ENV_H = {oak: 92, pine: 110, bush: 26, rock: 26}, WPRE = ['w', 'd', 'e'];
   function applyEnv() {
@@ -549,5 +631,7 @@ const R3 = (() => {
     scene.background.set(T.sky); scene.fog.color.set(T.sky); hemi.groundColor.set(T.low);
     worldNow = i; applyEnv();
   }
-  return {init, render, toScreen, setLook, setHero, setWorld, collide, blocked, ARENA};
+  // Messwerte für Tests/Fehlersuche: Dreiecke und Draw-Calls des letzten Bildes, aktuelle Auflösung
+  const stats = () => ({tris: ren.info.render.triangles, calls: ren.info.render.calls, dpr: DPR.cur});
+  return {init, render, toScreen, setLook, setHero, setWorld, collide, blocked, stats, ARENA};
 })();

@@ -465,20 +465,58 @@ const lvlBonus = k => (G.cls.scale[k]||0) * G.level;
 // Nachspielzeit: Rückstoß wirkt immer schwächer – sonst bildet viel Rückstoß (Flutwelle, Schwert) eine Mauer, durch die nie ein Gegner kommt
 function knock(e, from, k){ const dx=e.x-from.x, dy=e.y-from.y, d=Math.hypot(dx,dy)||1, f=(FOES[e.type].boss?.12:e.type==='lock'?.5:1)/(G&&G.endless?1+G.et/40:1); e.x+=dx/d*k*f; e.y+=dy/d*k*f; }
 function critRoll(){ const p=G.p; p.castN++; return ((G.cls.id==='zauberer' && p.castN%4===0) || Math.random()<p.crit+lvlBonus('crit')) ? 2 : 1; }
+// ---------- Räumliches Raster ----------
+// Alle Treffer- und Nachbarschaftsprüfungen fragen nur die Rasterzellen in der Nähe ab, statt jedes Mal alle Gegner zu durchlaufen.
+// Ohne Raster wächst der Aufwand mit (Geschosse × Gegner) – bei vielen Upgrades (Vielzahl, Superwaffen) waren das zehntausende Prüfungen je Bild.
+// Große Gegner (Bosse, Elite-Brocken) liegen zusätzlich in einer kleinen Extraliste, damit ihr Radius nie über die Zellgrenze hinaus fehlt.
+const GRID = (() => {
+  const CS=96, OFF=1700, N=Math.ceil(2*OFF/CS), cells=Array.from({length:N*N},()=>[]), used=[], big=[], PAD=34;
+  const ci = v => Math.max(0, Math.min(N-1, ((v+OFF)/CS)|0));
+  function build(list){
+    for(const k of used) cells[k].length=0; used.length=0; big.length=0;
+    for(const e of list){ if(e.dead) continue; if(e.r>PAD){ big.push(e); continue; }
+      const k=ci(e.y)*N+ci(e.x), c=cells[k]; if(!c.length) used.push(k); c.push(e); }
+  }
+  // fn(e) für jeden Gegner, dessen Mittelpunkt höchstens R (+ Gegnerradius) entfernt sein kann; fn gibt true zurück = abbrechen
+  function each(x, y, R, fn){
+    const x0=ci(x-R-PAD), x1=ci(x+R+PAD), y0=ci(y-R-PAD), y1=ci(y+R+PAD);
+    for(let j=y0;j<=y1;j++){ const row=j*N; for(let i=x0;i<=x1;i++){ const c=cells[row+i]; for(let n=0;n<c.length;n++){ const e=c[n]; if(!e.dead && fn(e)) return true; } } }
+    for(let n=0;n<big.length;n++){ const e=big[n]; if(!e.dead && fn(e)) return true; }
+    return false;
+  }
+  function rect(xa, ya, xb, yb, fn){ const cx=(xa+xb)/2, cy=(ya+yb)/2; return each(cx, cy, Math.max(Math.abs(xb-xa), Math.abs(yb-ya))/2, fn); }
+  return {build, each, rect};
+})();
 // Zielen: Boss in Reichweite geht vor, sonst der nächste Gegner
-function nearest(x,y,max){ let b=null, bd=max*max, boss=null; for(const e of G.en){ const d=(e.x-x)**2+(e.y-y)**2; if(d<bd){bd=d;b=e;} if(d<max*max*.64 && FOES[e.type].boss) boss=e; } return boss||b; }
+function nearest(x,y,max){ let b=null, bd=max*max, boss=null; const m2=max*max*.64;
+  GRID.each(x, y, max, e=>{ const d=(e.x-x)**2+(e.y-y)**2; if(d<bd){bd=d;b=e;} if(d<m2 && FOES[e.type].boss) boss=e; }); return boss||b; }
+// Alle Gegner im Kreis (Mittelpunkt + Gegnerradius), ohne Hilfsarrays
+const inCircle = (x, y, R, fn) => GRID.each(x, y, R, e=>{ if((e.x-x)**2+(e.y-y)**2 < (R+e.r)**2) fn(e); });
+// Geschoss-Budget: Bei sehr vielen Geschossen werden neue gebündelt – gleicher Gesamtschaden, aber weniger Objekte
+const SHOT_BUDGET = 420;
+// Arrays an Ort und Stelle ausdünnen (statt jedes Bild neue Arrays mit filter anzulegen)
+function keepIf(a, ok){ let j=0; for(let i=0;i<a.length;i++){ const v=a[i]; if(ok(v)) a[j++]=v; } a.length=j; return a; }
 
 function updWeapons(dt){
   const p=G.p, W_=p.w, rate=p.rate*(1+lvlBonus('rate'));
   const area = 1 + p.count*.15;   // Flächenwaffen: „Vielzahl“ macht die Fläche größer
+  GRID.build(G.en);
   for(const id in W_){
     const w=W_[id]; w.cd-=dt; curSrc=id; const n0=G.shots.length, m0=G.meteors.length, q0=G.pools.length;
     wTick(id, w, dt, p, rate, area);
+    bundle(G.shots, n0, SHOT_BUDGET, 'dmg'); bundle(G.meteors, m0, 60, 'dmg'); bundle(G.pools, q0, 70, 'dmg');
     for(let i=n0;i<G.shots.length;i++) G.shots[i].src=id;
     for(let i=m0;i<G.meteors.length;i++) G.meteors[i].src=id;
     for(let i=q0;i<G.pools.length;i++) G.pools[i].src=id;
   }
   curSrc='';
+}
+// Über dem Budget: von den gerade erzeugten Objekten nur so viele behalten, wie noch Platz ist; deren Schaden steigt im selben Verhältnis
+function bundle(a, n0, max, key){
+  const made=a.length-n0; if(made<=0 || a.length<=max) return;
+  const keep=Math.max(1, Math.min(made, max-n0)), k=made/keep;
+  for(let i=n0;i<n0+keep;i++) a[i][key]*=k;
+  a.length=n0+keep;
 }
 function wTick(id, w, dt, p, rate, area){
   { const lv = w.evo ? w.lvl+8 : w.lvl;   // Superwaffe wirkt wie 8 Stufen mehr
@@ -493,18 +531,18 @@ function wTick(id, w, dt, p, rate, area){
       let t=nearest(p.x,p.y,460); if(!t){w.cd=.1;return;}
       const c=critRoll(), jumps=2+lv+p.count, pts=[{x:p.x,y:p.y-10}], hit=new Set();
       for(let j=0;j<jumps&&t;j++){ hit.add(t); pts.push({x:t.x,y:t.y}); hurt(t, wDmg(10+lv*5)*c, c>1);
-        let nb=null,bd=(150*p.size)**2; for(const e of G.en){ if(hit.has(e)||e.dead)continue; const d=(e.x-t.x)**2+(e.y-t.y)**2; if(d<bd){bd=d;nb=e;} } t=nb; }
+        let nb=null,bd=(150*p.size)**2; const tx=t.x, ty=t.y; GRID.each(tx, ty, 150*p.size, e=>{ if(hit.has(e))return; const d=(e.x-tx)**2+(e.y-ty)**2; if(d<bd){bd=d;nb=e;} }); t=nb; }
       G.bolts.push({pts, life:.18});
       w.cd = 1.6/(rate*(1+lv*.06));
     }
     if(id==='frost'){
       const n=2+lv+p.count, R=70*p.size+lv*6; w.ang+=dt*(2.4+lv*.15)*Math.min(2,rate);   // Eile: dreht schneller
       w.pts=[]; for(let i=0;i<n;i++){ const a=w.ang+i*Math.PI*2/n; w.pts.push({x:p.x+Math.cos(a)*R,y:p.y+Math.sin(a)*R}); }
-      for(const e of G.en){ for(const q of w.pts){ if((e.x-q.x)**2+(e.y-q.y)**2 < (e.r+9*p.size)**2 && (e.frostCd||0)<=0){
-        const c=critRoll(); hurt(e, wDmg(8+lv*4)*c, c>1); e.slow=1.2; e.frostCd=.35/Math.min(2,rate); } } }
+      const fr=9*p.size; for(const q of w.pts) inCircle(q.x, q.y, fr, e=>{ if((e.frostCd||0)>0) return;
+        const c=critRoll(); hurt(e, wDmg(8+lv*4)*c, c>1); e.slow=1.2; e.frostCd=.35/Math.min(2,rate); });
     }
     if(id==='meteor' && w.cd<=0){
-      const near=G.en.filter(e=>(e.x-p.x)**2+(e.y-p.y)**2<420*420); if(!near.length){w.cd=.2;return;}
+      const near=[]; GRID.each(p.x, p.y, 420, e=>{ if((e.x-p.x)**2+(e.y-p.y)**2<420*420) near.push(e); }); if(!near.length){w.cd=.2;return;}
       const n=1+Math.floor(lv/3)+p.count;
       for(let i=0;i<n;i++){ const t=near[Math.floor(Math.random()*near.length)], c=critRoll();
         G.meteors.push({x:t.x,y:t.y,t:.55,max:.55,R:(55+lv*7)*p.size,dmg:wDmg(30+lv*12)*c}); }
@@ -533,9 +571,9 @@ function wTick(id, w, dt, p, rate, area){
     if(id==='schwert' && w.cd<=0){
       const R=(75+lv*7)*p.size*area, tg=nearest(p.x,p.y,R+60), a=tg?Math.atan2(tg.y-p.y,tg.x-p.x):Math.atan2(p.dy,p.dx);
       const half=lv>=8?Math.PI:lv>=5?Math.PI*.5:Math.PI*.35, c=critRoll();
-      for(const e of G.en){ const dx=e.x-p.x, dy=e.y-p.y, d=Math.hypot(dx,dy); if(d>R+e.r) continue;
-        let da=Math.abs(Math.atan2(dy,dx)-a); if(da>Math.PI) da=2*Math.PI-da; if(da>half && d>e.r+p.r) continue;
-        hurt(e, wDmg(24+lv*9)*c, c>1); knock(e, p, 34); if(w.evo) p.hp=Math.min(p.maxHp, p.hp+.6); }
+      GRID.each(p.x, p.y, R, e=>{ const dx=e.x-p.x, dy=e.y-p.y, d=Math.hypot(dx,dy); if(d>R+e.r) return;
+        let da=Math.abs(Math.atan2(dy,dx)-a); if(da>Math.PI) da=2*Math.PI-da; if(da>half && d>e.r+p.r) return;
+        hurt(e, wDmg(24+lv*9)*c, c>1); knock(e, p, 34); if(w.evo) p.hp=Math.min(p.maxHp, p.hp+.6); });
       G.slashes.push({x:p.x,y:p.y,a,half,R,life:.2,max:.2,crit:c>1});
       w.cd = 1.05/(rate*(1+lv*.06));
     }
@@ -551,7 +589,7 @@ function wTick(id, w, dt, p, rate, area){
       w.ang=(w.ang||0)+dt*(1.3+lv*.08)*Math.min(2,rate); const L=(170+lv*16)*p.size*area, rays=1+(lv>=6?1:0)+(p.count>1?1:0); w.beams=[];
       for(let k=0;k<rays;k++){ const a=w.ang+k*Math.PI*2/rays; w.beams.push({x1:p.x,y1:p.y,x2:p.x+Math.cos(a)*L,y2:p.y+Math.sin(a)*L}); }
       if(w.cd<=0){ const c=critRoll(); for(const b of w.beams){ const bx=b.x2-b.x1, by=b.y2-b.y1, bl=bx*bx+by*by;
-          for(const e of G.en){ const u=Math.max(0,Math.min(1,((e.x-b.x1)*bx+(e.y-b.y1)*by)/bl)), qx=b.x1+bx*u-e.x, qy=b.y1+by*u-e.y; if(qx*qx+qy*qy<(e.r+10*p.size)**2) hurt(e, wDmg(6+lv*3)*c, c>1); } }
+          GRID.rect(b.x1, b.y1, b.x2, b.y2, e=>{ const u=Math.max(0,Math.min(1,((e.x-b.x1)*bx+(e.y-b.y1)*by)/bl)), qx=b.x1+bx*u-e.x, qy=b.y1+by*u-e.y; if(qx*qx+qy*qy<(e.r+10*p.size)**2) hurt(e, wDmg(6+lv*3)*c, c>1); }); }
         w.cd=.2/Math.min(2,rate); }
     }
     if(id==='welle' && w.cd<=0){   // Welle in Laufrichtung (oder zum nächsten Gegner), schiebt weg
@@ -568,7 +606,7 @@ function wTick(id, w, dt, p, rate, area){
     }
     if(id==='aura'){
       w.R = (60+lv*10)*p.size*area;
-      if(w.cd<=0){ const c=critRoll(); for(const e of G.en) if((e.x-p.x)**2+(e.y-p.y)**2 < (w.R+e.r)**2){ hurt(e, wDmg(5+lv*4)*c, c>1); if(w.evo) p.hp=Math.min(p.maxHp, p.hp+.15); } w.cd=.35/Math.min(2.2,rate); }
+      if(w.cd<=0){ const c=critRoll(); inCircle(p.x, p.y, w.R, e=>{ hurt(e, wDmg(5+lv*4)*c, c>1); if(w.evo) p.hp=Math.min(p.maxHp, p.hp+.15); }); w.cd=.35/Math.min(2.2,rate); }
     }
   }
 }
@@ -625,7 +663,7 @@ function spawn(type){
   const f=FOES[type], hm=1+G.st/DIFF.hp+(G.st/DIFF.hp2)**DIFF.pw, sm=Math.min(3.5,1+G.st/DIFF.sp);
   // Im Bosskampf werden Begleiter gedämpft (Härte höchstens 0,8, Finale höchstens 0,8) – der Boss selbst soll die Hauptaufgabe sein
   const BK=G.bossOn&&!G.endless, L=BK?Math.min(.8,harsh()):harsh(), FI=BK?Math.min(.8,finale()):finale(), P=press(), W3=G.world>=2?1:0, big=f.boss, hp=big ? f.hp : f.hp*hm*(1+.55*L+.35*W3)*(1+.5*P)*WORLD_HP[Math.min(2,G.world)]*(1+.6*FI)*endlessMul('hp');   // Welt 3: zusätzlich mehr Leben   // Bosse: feste Lebenspunkte
-  const e={type, x:p.x+Math.cos(a)*d, y:p.y+Math.sin(a)*d, r:f.r, hp, max:hp, sp:f.sp*(big?1:Math.min(3.8, sm*(1+.14*L+.06*P)*WORLD_SP[Math.min(2,G.world)])*(G.endless?Math.min(1.6,1+G.et/300):1)), dmg:f.dmg*(1+G.st/DIFF.dmg+(G.st/DIFF.dmg2)**2)*(big?1:(1+.4*L+.25*W3)*(1+.35*P)*WORLD_DMG[Math.min(2,G.world)]*(1+.3*FI)*endlessMul('dmg')), xp:f.xp, col:f.col, flash:0, slow:0, ai:2.5, cd:1+Math.random()*2};
+  const e={type, x:p.x+Math.cos(a)*d, y:p.y+Math.sin(a)*d, r:f.r, hp, max:hp, sp:f.sp*(big?1:Math.min(3.8, sm*(1+.14*L+.06*P)*WORLD_SP[Math.min(2,G.world)])*(G.endless?Math.min(1.6,1+G.et/300):1)), dmg:f.dmg*(1+G.st/DIFF.dmg+(G.st/DIFF.dmg2)**2)*(big?1:(1+.4*L+.25*W3)*(1+.35*P)*WORLD_DMG[Math.min(2,G.world)]*(1+.3*FI)*endlessMul('dmg')), xp:f.xp, col:f.col, flash:0, slow:0, ai:2.5, cd:1+Math.random()*2, born:G.t};
   inArena(e, e.r); G.en.push(e); return e;
 }
 // Gegnerische Geschosse (Spam, Bosse)
@@ -820,36 +858,38 @@ function update(dt){
     if(s.kind==='klinge'){ s.age+=dt; if(s.age>.5){ if(!s.back){s.back=true; s.hit.clear();}
       const dx=p.x-s.x, dy=p.y-s.y, d=Math.hypot(dx,dy)||1; s.vx=dx/d*560; s.vy=dy/d*560; if(d<18) s.life=0; } }
     s.x+=s.vx*dt; s.y+=s.vy*dt; s.life-=dt;
-    for(const e of G.en){ if(e.dead||(s.hit&&s.hit.has(e))) continue; if((e.x-s.x)**2+(e.y-s.y)**2 < (e.r+s.r)**2){
+    if(s.life<=0) continue;
+    GRID.each(s.x, s.y, s.r, e=>{ if(s.hit&&s.hit.has(e)) return false; if((e.x-s.x)**2+(e.y-s.y)**2 >= (e.r+s.r)**2) return false;
       curSrc=s.src||""; hurt(e,s.dmg,s.crit);
       if(s.kind==='welle') knock(e, {x:s.x-s.vx*.2, y:s.y-s.vy*.2}, 55);
-      if(s.hit){ s.hit.add(e); if(--s.pierce<0){ s.life=0; break; } continue; }
+      if(s.hit){ s.hit.add(e); if(--s.pierce<0){ s.life=0; return true; } return false; }
       s.life=0;
-      for(const o of G.en) if(o!==e && (o.x-s.x)**2+(o.y-s.y)**2 < (s.boom+o.r)**2) hurt(o, s.dmg*.5);  curSrc="";
-      G.fx.push({x:s.x,y:s.y,r:s.boom,life:.25,max:.25,col:s.crit?'#fde047':'#fb923c'}); SND.play('boom'); break; } } }
-  G.shots = G.shots.filter(s=>s.life>0);
-  for(const m of G.meteors){ m.t-=dt; if(m.t<=0){ curSrc=m.src||""; for(const e of G.en) if((e.x-m.x)**2+(e.y-m.y)**2<(m.R+e.r)**2) hurt(e,m.dmg); curSrc="";
-    G.fx.push({x:m.x,y:m.y,r:m.R,life:.35,max:.35,col:'#f97316'}); SND.play('boom'); } }
-  G.meteors = G.meteors.filter(m=>m.t>0);
-  for(const o of G.pools){ o.life-=dt; o.tick-=dt; if(o.tick<=0){ o.tick=.4; curSrc=o.src||""; for(const e of G.en) if((e.x-o.x)**2+(e.y-o.y)**2<(o.R+e.r)**2){ hurt(e,o.dmg); if(o.slow) e.slow=Math.max(e.slow,.5); } curSrc=""; } }
-  G.pools = G.pools.filter(o=>o.life>0);
+      inCircle(s.x, s.y, s.boom, o=>{ if(o!==e) hurt(o, s.dmg*.5); });  curSrc="";
+      if(G.fx.length<160) G.fx.push({x:s.x,y:s.y,r:s.boom,life:.25,max:.25,col:s.crit?'#fde047':'#fb923c'}); SND.play('boom'); return true; }); }
+  keepIf(G.shots, s=>s.life>0);
+  for(const m of G.meteors){ m.t-=dt; if(m.t<=0){ curSrc=m.src||""; inCircle(m.x, m.y, m.R, e=>hurt(e,m.dmg)); curSrc="";
+    if(G.fx.length<160) G.fx.push({x:m.x,y:m.y,r:m.R,life:.35,max:.35,col:'#f97316'}); SND.play('boom'); } }
+  keepIf(G.meteors, m=>m.t>0);
+  for(const o of G.pools){ o.life-=dt; o.tick-=dt; if(o.tick<=0){ o.tick=.4; curSrc=o.src||""; inCircle(o.x, o.y, o.R, e=>{ hurt(e,o.dmg); if(o.slow) e.slow=Math.max(e.slow,.5); }); curSrc=""; } }
+  keepIf(G.pools, o=>o.life>0);
 
   // Gegner
   for(let i=0;i<G.en.length;i++){ const e=G.en[i]; if(e.dead) continue;
     const dx=p.x-e.x, dy=p.y-e.y, d=Math.hypot(dx,dy)||1, sp=e.sp*(e.slow>0?(FOES[e.type].boss?.8:.5):1);
     if(!foeAI(e,dt,dx,dy,d)){ e.x+=dx/d*sp*dt; e.y+=dy/d*sp*dt; } inArena(e, e.r); e.flash-=dt; e.slow-=dt; e.frostCd=(e.frostCd||0)-dt; if(e.dps) e.dps*=Math.exp(-dt/2);
 
-    for(let k=1;k<=6;k++){ const o=G.en[(i+k)%G.en.length]; if(o===e) continue; const ox=e.x-o.x, oy=e.y-o.y, od=Math.hypot(ox,oy), m=e.r+o.r;
-      if(od>0&&od<m){ const f=(m-od)/2/od; e.x+=ox*f; e.y+=oy*f; } }
+    // Gegner schieben sich auseinander: echte Nachbarn aus dem Raster, höchstens 6 je Gegner und Bild
+    let sep=0; GRID.each(e.x, e.y, e.r, o=>{ if(o===e) return false; const ox=e.x-o.x, oy=e.y-o.y, m=e.r+o.r; if(ox*ox+oy*oy>=m*m) return false; const od=Math.sqrt(ox*ox+oy*oy);
+      if(od>0){ const f=(m-od)/2/od; e.x+=ox*f; e.y+=oy*f; } return ++sep>=6; });
     if(d < e.r+p.r){
       if(p.inv>0){}   // gerade geschützt
-      else if(p.w.schild && p.w.schild.layers>0){ p.w.schild.layers--; p.inv=.25; curSrc="schild"; const sd=wDmg(20+p.w.schild.lvl*8); for(const o of G.en) if((o.x-p.x)**2+(o.y-p.y)**2<(90*p.size)**2){ hurt(o,sd); knock(o,p,80); } curSrc=""; G.fx.push({x:p.x,y:p.y,r:46,life:.25,max:.25,col:'#67e8f9'}); }
+      else if(p.w.schild && p.w.schild.layers>0){ p.w.schild.layers--; p.inv=.25; curSrc="schild"; const sd=wDmg(20+p.w.schild.lvl*8); GRID.each(p.x, p.y, 90*p.size, o=>{ if((o.x-p.x)**2+(o.y-p.y)**2<(90*p.size)**2){ hurt(o,sd); knock(o,p,80); } }); curSrc=""; G.fx.push({x:p.x,y:p.y,r:46,life:.25,max:.25,col:'#67e8f9'}); }
       else { const hd=e.dmg*dt*(1-Math.min(.75, p.armor+lvlBonus('armor'))); p.hp-=hd; p.hurtT=.12; SND.play('hurt'); G.hurtGlow=Math.min(1,G.hurtGlow+hd/12); G.lastHit=e.type; tip('hurt'); }
       if(p.thorns){ curSrc="dornen"; hurt(e, p.thorns*dt); curSrc=""; } }
   }
-  G.en = G.en.filter(e=>!e.dead);
+  keepIf(G.en, e=>!e.dead);
   for(const s of G.eshots){ s.x+=s.vx*dt; s.y+=s.vy*dt; s.life-=dt; if((s.x-p.x)**2+(s.y-p.y)**2<(s.r+p.r)**2){ s.life=0; hitPlayer(s.dmg, 'shot'); } }
-  G.eshots=G.eshots.filter(s=>s.life>0);
+  keepIf(G.eshots, s=>s.life>0);
   if(G.won && !G.endless && G.winT>0){ G.winT-=dt; if(G.winT<=0){ mode='choice'; joy=null; $('endlessTitle').textContent=`${BI.abi} ${BT.sieg}!`; show('ovEndless'); return; } }
   if(p.hp<=0){
     if(p.revive>0){ p.revive--; p.hp=p.maxHp*.5; for(const e of G.en) if((e.x-p.x)**2+(e.y-p.y)**2<220*220) hurt(e, 9999);
@@ -862,13 +902,13 @@ function update(dt){
   for(const g of G.gems){ const dx=p.x-g.x, dy=p.y-g.y, d=Math.hypot(dx,dy);
     if(d<p.magnet || g.pull){ g.pull=true; const s=Math.max(260,500-d)*dt; g.x+=dx/d*s; g.y+=dy/d*s; }
     if(d<p.r+6){ g.got=true; if(g.heal){ p.hp=p.maxHp; SND.play('heal'); } else if(g.gold){ G.gold+=Math.round(g.gold*(p.goldMul+lvlBonus('gold'))); SND.play('coin'); } else { gainXp(g.v); SND.play('gem'); } } }
-  G.gems = G.gems.filter(g=>!g.got);
+  keepIf(G.gems, g=>!g.got);
   if(G.gems.length>400) G.gems.splice(0,G.gems.length-400);
 
-  for(const f of G.fx) f.life-=dt; G.fx=G.fx.filter(f=>f.life>0);
-  for(const n of G.nums) n.t-=dt; G.nums=G.nums.filter(n=>n.t>0); G.hurtGlow=Math.max(0,G.hurtGlow-dt*1.5);
-  for(const b of G.bolts) b.life-=dt; G.bolts=G.bolts.filter(b=>b.life>0);
-  for(const s of G.slashes) s.life-=dt; G.slashes=G.slashes.filter(s=>s.life>0);
+  for(const f of G.fx) f.life-=dt; keepIf(G.fx, f=>f.life>0);
+  for(const n of G.nums) n.t-=dt; keepIf(G.nums, n=>n.t>0); G.hurtGlow=Math.max(0,G.hurtGlow-dt*1.5);
+  for(const b of G.bolts) b.life-=dt; keepIf(G.bolts, b=>b.life>0);
+  for(const s of G.slashes) s.life-=dt; keepIf(G.slashes, s=>s.life>0);
 
   if(G.pending>0 && mode==='play' && G.luT<=0 && !(G.quizCD>0)){ G.lastLuck=luckNow(); G.lastOk=true; G.lastReroll=false; joy=null; SND.play('pick'); openPick(); }   // Level-up ohne Frage: Fragen gibt es an Kisten und Lernstationen
 }
@@ -923,7 +963,7 @@ function draw(){
     cx.beginPath(); cx.moveTo(a.x,a.y); cx.lineTo(b.x,b.y); cx.stroke(); cx.restore(); }
   // Boss-Balken mit Namen oben in der Mitte
   const bosses=G.en.filter(e=>FOES[e.type].boss);
-  bosses.forEach((e,i)=>{ const mob=W<700, bw=mob?W-120:Math.min(420,W-420), x=mob?16:Math.max(250,(W-bw)/2), y=mob?H-46-i*24:(document.querySelector('#hud .row')?.getBoundingClientRect().bottom||50)+10+i*24;
+  bosses.forEach((e,i)=>{ const mob=W<700, bw=mob?W-120:Math.min(420,W-420), x=mob?16:Math.max(250,(W-bw)/2), y=mob?H-46-i*24:hudBottom()+10+i*24;
     cx.fillStyle='#000b'; cx.fillRect(x-2,y-2,bw+4,18); cx.fillStyle=FOES[e.type].col; cx.fillRect(x,y,bw*Math.max(0,e.hp/e.max),14);
     cx.fillStyle='#fff'; cx.font='800 12px system-ui'; cx.textAlign='center'; cx.fillText(`${BI[e.type]||'⚠️'} ${FOES[e.type].name}${e.hp<e.max*.5?' – wütend!':''}`,W/2,y+11); });
   drawGuide(); drawNums(); drawGlow(); miniMap(cost); if(G.xmas) XM.draw(cx);
@@ -973,7 +1013,7 @@ function drawGlow(){
 }
 // Minikarte oben rechts: die ganze Arena; du (Pfeil = Laufrichtung), Kisten (gelb = bezahlbar), Lernstationen (blau), Bosse (rot)
 function miniMap(cost){
-  const p=G.p, S=W<600?96:124, top=(document.querySelector('#hud .row')?.getBoundingClientRect().bottom||50)+8, x0=W-S-12, y0=top, k=S/(2*ARENA);
+  const p=G.p, S=W<600?96:124, top=hudBottom()+8, x0=W-S-12, y0=top, k=S/(2*ARENA);
   const pt=(x,y)=>[x0+(x+ARENA)*k, y0+(y+ARENA)*k];
   cx.save(); cx.fillStyle='#0b1220b8'; cx.strokeStyle='#ffffff55'; cx.lineWidth=1.5; cx.beginPath(); cx.roundRect(x0,y0,S,S,8); cx.fill(); cx.stroke();
   for(const c of G.chests){ const [sx,sy]=pt(c.x,c.y); cx.fillStyle=c.free?'#4ade80':G.gold>=cost?'#fde047':'#a16207'; cx.strokeStyle='#000'; cx.lineWidth=1;
@@ -990,6 +1030,8 @@ function miniMap(cost){
   cx.restore();
   cx.font='bold 11px system-ui'; cx.textAlign='right'; cx.fillStyle='#fff'; cx.fillText(`📦 ${G.chests.filter(c=>!c.free).length}  🏛️ ${G.stations.length}`, x0+S-4, y0+S+14);
 }
+// Unterkante der HUD-Zeile: getBoundingClientRect erzwingt ein Layout – nur alle 0,5 s neu messen statt zweimal je Bild
+let hudB={v:50,t:-1}; function hudBottom(){ const now=performance.now(); if(now-hudB.t>500){ hudB.t=now; const r=document.querySelector('#hud .row'); hudB.v=(r&&r.getBoundingClientRect().bottom)||50; } return hudB.v; }
 let toastMsg='', toastT=0; function toast(m){ toastMsg=m; toastT=2.5; }
 function hud(){
   const p=G.p; $('xpbar').firstElementChild.style.width=(G.xp/G.need*100)+'%';

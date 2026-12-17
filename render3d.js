@@ -343,7 +343,7 @@ const R3 = (() => {
         const m = await loadGlb('modelle/' + k + '.glb'); if (!m) return;
         const bb = m.geo.boundingBox, w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) || 1;   // Breite → 2 (wie die Kugel mit Radius 1)
         m.geo.scale(2 / w, 2 / w, 2 / w); rim(m.mat); I[k].geometry.dispose(); I[k].geometry = m.geo; I[k].material = m.mat; MOD[k] = m;
-        if (!/^(boss|tutor|abi)$/.test(k)) { const lo = decimate(m.geo, 16); if (tris(lo) < tris(m.geo) * .6) { inst(k + '_lo', lo, m.mat, I[k].userData.max); FOE_MESH.push(k + '_lo'); } }
+        if (!/^(boss|tutor|abi)$/.test(k)) { const lo = decimate(m.geo, 12); if (tris(lo) < tris(m.geo) * .6) { inst(k + '_lo', lo, m.mat, I[k].userData.max); FOE_MESH.push(k + '_lo'); } }
       }));
     } catch (err) { console.warn('3D-Modelle nicht geladen:', err); }
   }
@@ -456,7 +456,7 @@ const R3 = (() => {
     const bb = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox), sx = (bb.max.x - bb.min.x) / cells || 1, sy = (bb.max.y - bb.min.y) / cells || 1, sz = (bb.max.z - bb.min.z) / cells || 1;
     const rep = new Int32Array(pos.count), keyOf = new Map(), keep = [];
     for (let i = 0; i < pos.count; i++) {
-      const k = (((pos.getX(i) - bb.min.x) / sx) | 0) + ',' + (((pos.getY(i) - bb.min.y) / sy) | 0) + ',' + (((pos.getZ(i) - bb.min.z) / sz) | 0) + (uv ? ',' + ((uv.getX(i) * 5) | 0) + ',' + ((uv.getY(i) * 5) | 0) : '');
+      const k = (((pos.getX(i) - bb.min.x) / sx) | 0) + ',' + (((pos.getY(i) - bb.min.y) / sy) | 0) + ',' + (((pos.getZ(i) - bb.min.z) / sz) | 0) + (uv ? ',' + ((uv.getX(i) * 4) | 0) + ',' + ((uv.getY(i) * 4) | 0) : '');
       let r = keyOf.get(k); if (r === undefined) { r = keep.length; keyOf.set(k, r); keep.push(i); } rep[i] = r;
     }
     const tri = [], nI = idx ? idx.length : pos.count;
@@ -632,6 +632,6 @@ const R3 = (() => {
     worldNow = i; applyEnv();
   }
   // Messwerte für Tests/Fehlersuche: Dreiecke und Draw-Calls des letzten Bildes, aktuelle Auflösung
-  const stats = () => ({tris: ren.info.render.triangles, calls: ren.info.render.calls, dpr: DPR.cur});
+  const stats = () => ({tris: ren.info.render.triangles, calls: ren.info.render.calls, dpr: DPR.cur, lod: FOE_MESH.filter(k => k.endsWith('_lo')).map(k => k + ':' + tris(I[k].geometry) + '/' + tris(I[k.slice(0, -3)].geometry))});
   return {init, render, toScreen, setLook, setHero, setWorld, collide, blocked, stats, ARENA};
 })();

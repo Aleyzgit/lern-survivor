@@ -132,6 +132,8 @@ p{margin:6px 0;line-height:1.45}
 @keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
 .meta{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);flex-wrap:wrap}
 
+#box_q.master{box-shadow:0 0 0 3px var(--r3),0 2px 0 #d9d2bb,0 24px 60px #000a,0 0 60px #ffc93c55}
+.mbanner{font:800 13px var(--f-mono);letter-spacing:.04em;background:#1c2133;color:var(--r3);border-radius:8px;padding:8px 10px;margin:0 0 10px;text-transform:uppercase}
 /* Neue Fragetypen (Eingabe, Reihenfolge, Zuordnung, Mehrfachauswahl) */
 .qtyp{display:inline-block;font:800 10px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;background:#1c2133;color:#e4ff9a;border-radius:6px;padding:3px 7px;margin-bottom:2px}
 .qin{display:flex;gap:8px;margin:10px 0 4px}
@@ -441,6 +443,8 @@ body.playing #dashBtn{display:block} #dashBtn.cd{opacity:.35}
 <button id="dashBtn" aria-label="Ausweichen">💨</button>
 
 <script src="kurs/python.js"></script><script src="kurs/algo.js"></script><script src="kurs/rekursion.js"></script><script src="kurs/daten.js"></script><script src="kurs/ki.js"></script><script src="kurs/technik.js"></script><script src="kurs/oop.js"></script><script src="kurs/netze.js"></script><script src="kurs/automaten.js"></script><script src="kurs/datenbank.js"></script><script src="kurs/sicherheit.js"></script><script src="kurs/kraefte.js"></script><script src="kurs/lyrik.js"></script><script src="kurs/epik.js"></script><script src="kurs/algo8.js"></script>
+<script src="fragetypen.js"></script>
+<script src="kurs/plus/python.js"></script><script src="kurs/plus/algo.js"></script><script src="kurs/plus/rekursion.js"></script><script src="kurs/plus/daten.js"></script><script src="kurs/plus/ki.js"></script><script src="kurs/plus/technik.js"></script><script src="kurs/plus/oop.js"></script><script src="kurs/plus/netze.js"></script><script src="kurs/plus/automaten.js"></script><script src="kurs/plus/datenbank.js"></script><script src="kurs/plus/sicherheit.js"></script><script src="kurs/plus/kraefte.js"></script><script src="kurs/plus/lyrik.js"></script><script src="kurs/plus/epik.js"></script><script src="kurs/plus/algo8.js"></script>
 <script src="weihnachten.js"></script>
 <script src="kurs.js"></script>
 <script src="heft/python.js"></script><script src="heft/algo.js"></script><script src="heft/rekursion.js"></script><script src="heft/daten.js"></script>
@@ -598,7 +602,7 @@ function newGame(){
   const p = {x:0,y:0,r:14,hp:120,maxHp:120,regen:.5,speed:170,magnet:95,dmg:1,rate:1,count:0,size:1,crit:.05,luck:0,armor:0,
     w:{}, books:{}, items:{}, master:{}, goldMul:1, xpMul:1, revive:0, lifesteal:0, thorns:0, castN:0, face:1, dx:1, dy:0, hurtT:0};
   G = {p, t:0, st:0, en:[], shots:[], slashes:[], meteors:[], pools:[], gold:0, chests:[], stations:[], loot:[], eliteT:35, opened:0, know:0, chestMode:false, stationMode:false, stUsed:0, stLast:0, goldMsgT:0, fx:[], gems:[], bolts:[], level:1, xp:0, need:xpNeed(1), pending:0, kills:0,
-       spawnAcc:0, world:0, wt:0, bossOn:false, nextWorldT:0, streak:0, best:0, diff:1, recent:[], asked:new Set(), review:[], hist:[], wrongs:[], lastLuck:0, rrOk:0, lastOk:false, lastReroll:false, rerollQ:false, nums:[], dmgBy:{}, hurtGlow:0, luT:0, lastHit:'', eshots:[], won:false, winT:0, banish:2, banned:new Set()};
+       spawnAcc:0, world:0, wt:0, bossOn:false, nextWorldT:0, streak:0, best:0, diff:1, recent:[], asked:new Set(), review:[], hist:[], wrongs:[], lastLuck:0, rrOk:0, lastOk:false, lastReroll:false, rerollQ:false, nums:[], dmgBy:{}, hurtGlow:0, luT:0, lastHit:'', eshots:[], won:false, winT:0, banish:2, banned:new Set(), masterAt:70+Math.random()*170, masterDone:false, masterWin:false};
   const C=choice.cls; G.cls=C; p.maxHp=p.hp=C.hp; p.speed*=C.spd; R3.setLook(C.robe, C.hat); R3.setHero(C.id);
   addWeapon(C.weapon); R3.setWorld(0); setupWorld(); SND.music(0);
   G.gold=prog.startGold||0; prog.startGold=0; saveProg();
@@ -962,7 +966,7 @@ addEventListener('wheel', e=>{ const k=wheelKey(e);
   if(mode!=='play') return; e.preventDefault(); if(kbHas('dash',k)) dash(); if(kbHas('pause',k)) pause();
   keys[k]=true; clearTimeout(keys['_'+k]); keys['_'+k]=setTimeout(()=>keys[k]=false, 150); }, {passive:false});
 addEventListener('keydown', e=>{
-  if(mode==='quiz'&&Q){ if(!Q.shown){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); showAnswers(); } } else if(!Q.done){ const i='1234'.indexOf(e.key); if(i>=0){ const b=$('qans').children[i]; if(b) b.click(); } } else if((e.key==='Enter'||e.key===' ')&&!$('qNext').disabled){ e.preventDefault(); $('qNext').click(); } return; }
+  if(mode==='quiz'&&Q){ if(!Q.shown){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); showAnswers(); } } else if(!Q.done){ if(Q.ctl&&Q.ctl.key(e)) e.preventDefault(); } else if((e.key==='Enter'||e.key===' ')&&!$('qNext').disabled){ e.preventDefault(); $('qNext').click(); } return; }
   if(mode==='pick'){ const i='123'.indexOf(e.key); if(i>=0){ const c=$('pkCards').children[i]; if(c) c.click(); } return; }
   const k=e.key.toLowerCase(); keys[k]=true; if(kbHas('pause',k)&&mode==='play') pause(); if(kbHas('dash',k)&&mode==='play'){ e.preventDefault(); dash(); } });
 $('dashBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); dash(); });
@@ -1273,47 +1277,61 @@ function mediaHtml(m){
 }
 const qMedia = f => (f.plot||f.svg||f.img) ? mediaHtml({plot:f.plot, svg:f.svg, img:f.img, alt:f.alt}) : '';
 const ansHtml = t => typeof t==='object' ? mediaHtml(t) : fmt(t);
+FT.init({fmt, ansHtml});
 let Q=null;
+// 👑 Meisterfrage: einmal je Runde, irgendwann zwischen Minute 1 und 4, an der nächsten Kiste oder Lernstation.
+// Es kommt die schwerste Frage des Lernbereichs (m: true, sonst Stufe 3 mit dem meisten Text). Richtig = ein Teil sofort auf MAX.
+function masterQuestion(){
+  const F=choice.area.fragen, L=focusActive()&&choice.fmode==='nur'?F.filter(inFocus):F;
+  let pool=L.filter(f=>f.m&&!G.asked.has(f)); if(!pool.length) pool=L.filter(f=>f.m);
+  if(!pool.length){ const d3=L.filter(f=>f.d===3).sort((a,b)=>FT.textLen(b)-FT.textLen(a)); pool=d3.slice(0,Math.max(1,Math.ceil(d3.length/4))); }
+  if(!pool.length) return null;
+  const f=pool[Math.floor(Math.random()*pool.length)]; G.asked.add(f); return f;
+}
 function openQuiz(){
-  mode='quiz'; joy=null; const {f,again}=pickQuestion();
-  const opts=f.a.map((t,i)=>({t,ok:i===0})).sort(()=>Math.random()-.5);
+  mode='quiz'; joy=null;
+  const master = !G.masterDone && !G.rerollQ && G.t>=G.masterAt && (G.chestMode||G.stationMode) ? masterQuestion() : null;
+  const {f,again} = master ? {f:master, again:false} : pickQuestion();
+  if(master) G.masterDone=true;
   // Erst lesen: Antworten erscheinen nach einer Lesezeit (je nach Textlänge, Code länger) – erst dann läuft der Bonus-Balken
   const code=f.q.includes('\n'), readMs=Math.min(8000, Math.max(1500, f.q.length*28 + (code?2500:0)));
-  // Lange Aufgaben (viel Text in Frage + Antworten, Code, Bild, Stufe 3) bekommen mehr Zeit für den Glücksbonus: bis +12 s
-  const txt=f.q.length+f.a.reduce((s,t)=>s+(typeof t==='string'?t.length:40),0);
-  const extra=Math.round(Math.min(12000, Math.max(0,txt-220)*30 + (code?3000:0) + (qMedia(f)||f.a.some(t=>typeof t==='object')?2000:0) + (f.d>=3?2000:0))/1000);
-  Q={f, again, opts, reroll:!!G.rerollQ, t0:Infinity, read0:performance.now(), readMs, bonus:(Math.max(8, 14 - G.t/60)+extra)*1000, done:false, shown:false};
+  // Lange Aufgaben (viel Text in Frage + Antworten, Code, Bild, Stufe 3) bekommen mehr Zeit für den Glücksbonus: bis +12 s;
+  // Eintippen, Sortieren und Zuordnen brauchen zusätzlich Zeit (FT.extraMs)
+  const txt=FT.textLen(f), media=qMedia(f)||(f.a||[]).some(t=>typeof t==='object');
+  const extra=Math.round((Math.min(12000, Math.max(0,txt-220)*30 + (code?3000:0) + (media?2000:0) + (f.d>=3?2000:0)) + FT.extraMs(f))/1000);
+  Q={f, again, master:!!master, reroll:!!G.rerollQ, t0:Infinity, read0:performance.now(), readMs, bonus:(Math.max(8, 14 - G.t/60)+extra)*1000, done:false, shown:false, ctl:null};
   G.rerollQ=false;
-  $('qinfo').textContent=(G.stationMode?'🏛️ Lernstation · ':G.chestMode?'📦 Kiste · ':'')+(again?'🔁 Wiederholung · ':'')+'Stufe '+'★'.repeat(f.d)+'☆'.repeat(3-f.d);
-  $('qluck').textContent=(G.streak?'🔥 Streak '+G.streak+' · ':'')+'⚡ schnell = mehr Glück'+(extra>=2?' · ⏱️ lange Aufgabe: +'+extra+' s':'');
-  $('qtext').innerHTML=fmt(f.q)+qMedia(f);
-  $('qans').classList.toggle('grid', opts.some(o=>typeof o.t==='object'));
-  $('qans').innerHTML=opts.map((o,i)=>`<button class="ans ${typeof o.t==='object'?'media':''}" data-i="${i}"><span class="kn">${i+1}</span>${ansHtml(o.t)}</button>`).join('');
+  $('qinfo').textContent=(master?'👑 MEISTERFRAGE · ':G.stationMode?'🏛️ Lernstation · ':G.chestMode?'📦 Kiste · ':'')+(again?'🔁 Wiederholung · ':'')+'Stufe '+'★'.repeat(f.d)+'☆'.repeat(3-f.d);
+  $('qluck').textContent=master?'Richtig = ein Teil deiner Wahl sofort auf MAX':(G.streak?'🔥 Streak '+G.streak+' · ':'')+'⚡ schnell = mehr Glück'+(extra>=2?' · ⏱️ +'+extra+' s':'');
+  $('qtext').innerHTML=(master?'<div class="mbanner">👑 Meisterfrage – die schwerste Aufgabe dieses Lernbereichs. Nur einmal pro Runde!</div>':'')+fmt(f.q)+qMedia(f);
+  $('qans').innerHTML='';
   $('qans').classList.add('wait'); $('qRead').style.display='block'; $('bonus').classList.add('read');
-  $('box_q').classList.remove('win','lose');
+  $('box_q').classList.remove('win','lose'); $('box_q').classList.toggle('master', !!master);
   $('fb').style.display='none'; $('qNext').style.display='none';
   modalHint('qHint','quiz','❓ <b>Frage!</b> Danach bekommst du deine Belohnung. <b>Richtig + schnell</b> (solange der gelbe Balken läuft) = mehr 🍀 Glück auf seltene Karten und dein 🔥 Streak wächst.');
   show('ovQuiz');
 }
-function showAnswers(){ if(!Q||Q.shown) return; Q.shown=true; Q.t0=performance.now(); $('qans').classList.remove('wait'); $('qRead').style.display='none'; $('bonus').classList.remove('read'); }
+function showAnswers(){ if(!Q||Q.shown) return; Q.shown=true; Q.t0=performance.now(); $('qans').classList.remove('wait'); $('qRead').style.display='none'; $('bonus').classList.remove('read');
+  Q.ctl=FT.render(Q.f, $('qans'), ok=>answerQuiz(ok)); }
 $('qRead').onclick=showAnswers;
-$('qans').addEventListener('click', e=>{
-  const b=e.target.closest('.ans'); if(!b||Q.done||!Q.shown) return; Q.done=true;
-  const o=Q.opts[+b.dataset.i], fast=performance.now()-Q.t0 < Q.bonus;
-  [...$('qans').children].forEach((x,i)=>{ if(Q.opts[i].ok) x.classList.add('ok'); });
-  G.hist.push(o.ok); G.recent.push(o.ok); if(o.ok){ G.okT=G.st; G.wrongRun=0; G.pressWarn=false; } else G.wrongRun=(G.wrongRun||0)+1; G.lastOk=o.ok; G.lastReroll=Q.reroll; if(o.ok&&Q.reroll) G.rrOk++;
-  noteAnswer(Q.f, o.ok);
-  $('box_q').classList.add(o.ok?'win':'lose'); SND.play(o.ok?'right':'wrong'); if(o.ok) fxBurst(b, fast);
-  if(G.stationMode) $('qNext').textContent=o.ok?'🏛️ Legendäre Belohnung wählen':'Trostpreis wählen';
+function answerQuiz(ok){
+  if(!Q||Q.done) return; Q.done=true;
+  const fast=performance.now()-Q.t0 < Q.bonus;
+  G.hist.push(ok); G.recent.push(ok); if(ok){ G.okT=G.st; G.wrongRun=0; G.pressWarn=false; } else G.wrongRun=(G.wrongRun||0)+1; G.lastOk=ok; G.lastReroll=Q.reroll; if(ok&&Q.reroll) G.rrOk++;
+  noteAnswer(Q.f, ok);
+  $('box_q').classList.add(ok?'win':'lose'); SND.play(ok?(Q.master?'super':'right'):'wrong'); if(ok) fxBurst($('qans'), fast||Q.master);
+  if(Q.master && ok) G.masterWin=true;
+  if(Q.master) $('qNext').textContent=ok?'👑 Teil auf MAX bringen':(G.stationMode?'Trostpreis wählen':'Weiter zur Auswahl');
+  else if(G.stationMode) $('qNext').textContent=ok?'🏛️ Legendäre Belohnung wählen':'Trostpreis wählen';
   else $('qNext').textContent='Weiter zur Auswahl';
-  if(o.ok && G.stationMode && !Q.reroll){ prog.stations=(prog.stations||0)+1; saveProg(); checkUnlocks();
+  if(ok && G.stationMode && !Q.reroll){ prog.stations=(prog.stations||0)+1; saveProg(); checkUnlocks();
     const p=G.p; G.know++; p.dmg+=KNOW.dmg; p.maxHp+=KNOW.hp; p.hp=Math.min(p.maxHp, p.hp+p.maxHp*.25); }
-  if(o.ok){ G.streak++; if(G.streak===2) tip('streak'); G.best=Math.max(G.best,G.streak); G.lastLuck=luckNow()+(fast?3:0); }
-  else { b.classList.add('bad'); G.streak=0; G.lastLuck=-1; G.review.push({f:Q.f, due:G.level+3}); if(!G.wrongs.includes(Q.f)) G.wrongs.push(Q.f); }
-  $('fb').innerHTML=(o.ok?`<b style="color:var(--ok)">✔ Richtig!</b>${fast?' ⚡ schnell!':''} 🍀 Glück ${G.lastLuck}`:`<b style="color:var(--bad)">✘ Leider falsch.</b> Streak weg – die Frage kommt später wieder.`)+'<br>'+fmt(Q.f.e);
-  $('fb').style.display='block'; const nb=$('qNext'); nb.style.display='block'; nb.disabled=!o.ok;
-  if(!o.ok) setTimeout(()=>nb.disabled=false, 1500);
-});
+  if(ok){ G.streak++; if(G.streak===2) tip('streak'); G.best=Math.max(G.best,G.streak); G.lastLuck=luckNow()+(fast?3:0); }
+  else { G.streak=0; G.lastLuck=-1; G.review.push({f:Q.f, due:G.level+3}); if(!G.wrongs.includes(Q.f)) G.wrongs.push(Q.f); }
+  $('fb').innerHTML=(ok?`<b style="color:#1f9d55">✔ Richtig!</b>${Q.master?' 👑 Meisterfrage gelöst!':fast?' ⚡ schnell!':''} 🍀 Glück ${G.lastLuck}`:`<b style="color:#d64545">✘ Leider falsch.</b> Streak weg – die Frage kommt später wieder.`)+'<br>'+fmt(Q.f.e);
+  $('fb').style.display='block'; const nb=$('qNext'); nb.style.display='block'; nb.disabled=!ok;
+  if(!ok) setTimeout(()=>nb.disabled=false, 1500);
+}
 $('qNext').onclick=()=>openPick();
 // Neu würfeln: nur nach richtiger Antwort und höchstens einmal je Auswahl; die Zusatzfrage zählt nicht für Punkte
 $('pkReroll').onclick=()=>{ G.rerollQ=true; openQuiz(); };
@@ -1382,7 +1400,31 @@ function gearHtml(){
 function infoTabs(el){ const st=infoTabs.tab||'gear';
   el.innerHTML=`<div class="tabs" role="tablist"><button role="tab" data-t="gear" class="${st==='gear'?'on':''}" aria-selected="${st==='gear'}">🧰 Ausrüstung</button><button role="tab" data-t="stats" class="${st==='stats'?'on':''}" aria-selected="${st==='stats'}">📊 Deine Werte</button></div>`+(st==='gear'?gearHtml():statsHtml());
   el.querySelector('.tabs').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; infoTabs.tab=b.dataset.t; infoTabs(el); }; }
+// 👑 Belohnung der Meisterfrage: ein Teil, das du schon hast, sofort auf die Höchststufe.
+// Ist alles schon MAX (oder noch nichts da), gibt es eine neue Waffe direkt auf MAX, solange ein Waffenplatz frei ist.
+function masterPick(){
+  mode='pick'; const p=G.p, opts=[];
+  for(const [id,w] of Object.entries(p.w)) if(w.lvl<MAX_WEP_LVL) opts.push({kind:'w', id, from:w.lvl, max:MAX_WEP_LVL, ic:wInfo(id,w).icon, nm:wInfo(id,w).name});
+  for(const [id,l] of Object.entries(p.books)) if(l<MAX_BOOK_LVL){ const u=UPS.find(x=>x.id===id); opts.push({kind:'up', id, u, from:l, max:MAX_BOOK_LVL, ic:u.icon, nm:u.name}); }
+  for(const [id,l] of Object.entries(p.items)) if(l<MAX_ITEM_LVL){ const it=ITEMS.find(x=>x.id===id); opts.push({kind:'item', id, it, from:l, max:MAX_ITEM_LVL, ic:it.icon, nm:it.name}); }
+  if(!opts.length && Object.keys(p.w).length<SLOTS) for(const id of Object.keys(WEAPONS)) if(wOpen(id)&&!p.w[id]) opts.push({kind:'w', id, from:0, max:MAX_WEP_LVL, ic:WEAPONS[id].icon, nm:WEAPONS[id].name+' · NEU'});
+  const finish=()=>{ G.masterWin=false; if(G.stationMode) G.stationMode=false; else if(G.chestMode) G.chestMode=false; else G.pending--; G.quizCD=luGap(); resume(); };
+  if(!opts.length){ p.hp=p.maxHp; for(const m of MASTER) m.ap(p, m.v*RAR[3].m); toast('👑 Alles ist schon MAX – dafür jede Meisterkarte in Legendär!'); finish(); return; }
+  $('pkTitle').textContent='👑 Meisterfrage gelöst – bring ein Teil auf MAX';
+  $('pkLuck').textContent='Wähle genau eins. Es springt sofort auf die Höchststufe – das gibt es nur einmal pro Runde.';
+  $('pkHint').classList.remove('on'); $('pkReroll').style.display='none';
+  $('pkCards').innerHTML=opts.map((o,i)=>{ const diff=o.kind==='up'?statDiff(q=>{ for(let k=o.from;k<o.max;k++) o.u.ap(q, o.u.v*RAR[1].m); }):o.kind==='item'?statDiff(q=>{ for(let k=o.from;k<o.max;k++) o.it.ap(q,k+1); }):'';
+    return `<button class="card r3" data-i="${i}"><span class="rl" style="color:var(--r3)">👑 Meister</span><div class="big">${o.ic}</div><b>${o.nm} → MAX</b><small>Stufe ${o.from} → ${o.max} von ${o.max}${lvBar(o.from,o.max,o.max)}${diff}</small></button>`; }).join('');
+  infoTabs($('pkSlots'));
+  $('pkCards').onclick=e=>{ const b=e.target.closest('.card'); if(!b) return; const o=opts[+b.dataset.i]; SND.play('super');
+    if(o.kind==='w'){ if(!p.w[o.id]) addWeapon(o.id); p.w[o.id].lvl=MAX_WEP_LVL; if(EVO[o.id]) tip('evo'); }
+    else if(o.kind==='up'){ for(let k=o.from;k<o.max;k++) o.u.ap(p, o.u.v*RAR[1].m); p.books[o.id]=o.max; }
+    else { for(let k=o.from;k<o.max;k++) o.it.ap(p,k+1); p.items[o.id]=o.max; }
+    toast(`👑 ${o.ic} ${o.nm.replace(' · NEU','')} ist jetzt MAX!`); finish(); };
+  show('ovPick');
+}
 function openPick(){
+  if(G.masterWin) return masterPick();
   mode='pick'; const p=G.p, L=G.lastLuck, opts=[];
   const nW=Object.keys(p.w).length, nB=Object.keys(p.books).length, nI=Object.keys(p.items).length, chest=G.chestMode;
   const itemPool = ITEMS.filter(it=>p.items[it.id]?p.items[it.id]<MAX_ITEM_LVL:nI<SLOTS).map(it=>({kind:'item',it}));
@@ -1465,7 +1507,7 @@ function gameOver(win){
   $('overStats').innerHTML=`<div>⏱ ${fmtT(s)}</div><div>${WORLDS[G.world].icon} Welt ${G.world+1}/3</div><div>⬆️ Level ${G.level}</div><div>💥 ${G.kills} besiegt</div><div>✔ ${ok}/${G.hist.length} richtig</div><div>🔥 bester Streak ${G.best}</div><div>★ erreicht ${'★'.repeat(Math.min(3,G.world+1))}</div>`+(G.endless?`<div>♾️ ${fmtT(es)} Nachspielzeit</div>`:'')+(G.xmas?`<div style="grid-column:1/-1">${XM.foundHtml()}</div>`:'');
   const D=Object.entries(G.dmgBy).filter(([k])=>WEAPONS[k]||k==='dornen').sort((x,y)=>y[1]-x[1]), mx=D.length?D[0][1]:1;
   $('overDmg').innerHTML=D.map(([k,v])=>{ const W_=(G.p.w[k]&&wInfo(k,G.p.w[k]))||WEAPONS[k]||{icon:'🌵',name:'Dornenmantel'}; return `<div class="dmgrow"><b>${W_.icon} ${W_.name}</b><i style="width:${Math.max(3,v/mx*100)}%"></i><span>${Math.round(v).toLocaleString('de-DE')}</span></div>`; }).join('')||'<p class="hint">–</p>';
-  $('overWrong').innerHTML=G.wrongs.length?G.wrongs.map(f=>`<div class="wrong"><b>${fmt(f.q)}</b>${qMedia(f)}✔ ${ansHtml(f.a[0])}<br><span style="color:var(--mut)">${fmt(f.e)}</span></div>`).join(''):'<p>Nichts – alles richtig! 🎉</p>';
+  $('overWrong').innerHTML=G.wrongs.length?G.wrongs.map(f=>`<div class="wrong"><b>${fmt(f.q)}</b>${qMedia(f)}✔ ${FT.solutionHtml(f)}<br><span style="color:var(--mut)">${fmt(f.e)}</span></div>`).join(''):'<p>Nichts – alles richtig! 🎉</p>';
   retryInit(); $('overLearn').innerHTML=learnHtml(choice.area.id)+'<p class="hint">Beim nächsten Start kommen deine wackeligen Fragen zuerst dran.</p>';
   show('ovOver');
 }
@@ -1479,16 +1521,15 @@ function retryInit(){
 }
 function retryShow(){
   if(RT.i>=RT.list.length){ $('overLearn').innerHTML=learnHtml(choice.area.id); $('overRetry').innerHTML=`<p><b>${RT.ok} von ${RT.list.length} richtig.</b> ${RT.ok?`Nächste Runde startest du mit ${prog.startGold} 🪙.`:''}</p>`; $('overWrong').style.display=''; return; }
-  const f=RT.list[RT.i], opts=f.a.map((t,i)=>({t,ok:i===0})).sort(()=>Math.random()-.5);
-  $('overRetry').innerHTML=`<div class="retry"><p class="hint">Frage ${RT.i+1} von ${RT.list.length}</p><div style="font-weight:700;margin:4px 0 8px">${fmt(f.q)}</div>${qMedia(f)}`+
-    `<div class="${opts.some(o=>typeof o.t==='object')?'grid2':''}">`+opts.map((o,i)=>`<button class="ans ${typeof o.t==='object'?'media':''}" data-i="${i}">${ansHtml(o.t)}</button>`).join('')+`</div><div id="rtFb"></div></div>`;
-  $('overRetry').querySelectorAll('.ans').forEach(b=>b.onclick=()=>{
-    if(RT.done) return; RT.done=true; const o=opts[+b.dataset.i];
-    $('overRetry').querySelectorAll('.ans').forEach((x,i)=>{ if(opts[i].ok) x.classList.add('ok'); }); if(!o.ok) b.classList.add('bad');
-    if(o.ok){ RT.ok++; prog.startGold=Math.min(40,(prog.startGold||0)+5); delete areaProg(choice.area.id).box[qKey(f)]; saveProg(); }
-    $('rtFb').innerHTML=`<div style="margin:8px 0">${o.ok?'✔ Richtig!':'✘ Noch nicht – sie kommt nächste Runde wieder.'} ${fmt(f.e)}</div><button class="btn" id="rtNext">Weiter</button>`;
-    $('rtNext').onclick=()=>{ RT.i++; RT.done=false; retryShow(); };
-  });
+  const f=RT.list[RT.i];
+  $('overRetry').innerHTML=`<div class="retry"><p class="hint">Frage ${RT.i+1} von ${RT.list.length}</p><div style="font-weight:700;margin:4px 0 8px">${fmt(f.q)}</div>${qMedia(f)}<div id="rtAns"></div><div id="rtFb"></div></div>`;
+  RT.done=false;
+  FT.render(f, $('rtAns'), ok=>{
+    if(RT.done) return; RT.done=true;
+    if(ok){ RT.ok++; prog.startGold=Math.min(40,(prog.startGold||0)+5); delete areaProg(choice.area.id).box[qKey(f)]; saveProg(); }
+    $('rtFb').innerHTML=`<div style="margin:8px 0">${ok?'✔ Richtig!':'✘ Noch nicht – sie kommt nächste Runde wieder.'} ${fmt(f.e)}</div><button class="btn" id="rtNext">Weiter</button>`;
+    $('rtNext').onclick=()=>{ RT.i++; retryShow(); };
+  }, {focus:false});
 }
 
 // ================= Fortschritt über Runden (nur dieses Gerät) =================

@@ -38,6 +38,20 @@ Je Lernbereich eine Datei `kurs/<id>.js`, die Liste der Bereiche steht in [`kurs
 `zeile 1
 zeile 2`'`
 
+### Weitere Frageformen
+
+Neben Multiple Choice gibt es vier weitere Formen (Engine: [`fragetypen.js`](fragetypen.js)). Die Zusatzfragen dafür stehen je Lernbereich in `kurs/plus/<id>.js` und werden nach `kurs/<id>.js` geladen; der Inhalt der Lernbereiche bleibt gleich.
+
+```js
+{d: 3, t: '…', typ: 'eingabe', num: true, ph: 'Ausgabe', q: 'Was gibt … aus?', l: ['12'], e: '…'}   // eintippen; l = erlaubte Lösungen, num = Zahl (Komma oder Punkt), tol = Toleranz
+{d: 2, t: '…', typ: 'reihe', q: 'Bringe … in die richtige Reihenfolge.', a: ['erst', 'dann', 'zuletzt'], e: '…'}   // a in richtiger Reihenfolge, 3–6 Teile
+{d: 2, t: '…', typ: 'paare', q: 'Ordne zu.', p: [['links', 'rechts'], ['…', '…']], e: '…'}                   // 3–5 Paare, rechte Seiten verschieden
+{d: 3, t: '…', typ: 'mehr', k: 2, q: 'Welche stimmen?', a: ['richtig', 'richtig', 'falsch', 'falsch'], e: '…'} // die ersten k sind richtig, 4–7 Antworten
+```
+
+- **👑 Meisterfrage:** einmal pro Runde (zwischen Minute 1 und 4, an der nächsten Kiste oder Lernstation) kommt die schwerste Frage des Lernbereichs – Fragen mit `m: true`, sonst die längsten der Stufe 3. Richtig gelöst bringt sie ein Teil deiner Wahl sofort auf MAX.
+- **Prüfen:** `node tools/pruefe_fragen.js` prüft alle Fragen (Form je Typ, Musterlösungen, Themen) und führt die Python-Code-Aufgaben mit `print(…)` aus, um die Lösung zu vergleichen.
+
 ## Technik
 
 Reine statische Seite (HTML/JS), kein Build-Schritt, keine Daten verlassen den Browser. Bestenliste und Spitzname liegen nur im `localStorage` des jeweiligen Geräts.

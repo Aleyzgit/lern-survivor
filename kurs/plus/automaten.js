@@ -1,0 +1,26 @@
+'use strict';
+// Zusatzfragen Formale Sprachen und Automaten: anspruchsvoller, neue Frageformen. Inhalt wie kurs/automaten.js und heft/automaten.js.
+(window.KURS && window.KURS.automaten) && window.KURS.automaten.fragen.push(
+  {d: 2, t: '6.2 Aufbau von Sprachen', typ: 'eingabe', num: true, ph: 'Anzahl', q: 'Wie viele verschiedene Wörter der Länge 3 gibt es über dem Alphabet Σ = {a, b}?', l: ['8'],
+   e: 'An jeder der 3 Stellen stehen 2 Zeichen zur Wahl: 2³ = 8 (aaa, aab, aba, abb, baa, bab, bba, bbb).', src: 'Zusatzfrage · Automaten 6.2'},
+  {d: 3, t: '6.4 Ableitung von Wörtern', typ: 'reihe', q: 'Grammatik mit den Regeln S → aSb | ab. Bringe die Ableitung von aaabbb in die richtige Reihenfolge.',
+   a: ['S', 'aSb', 'aaSbb', 'aaabbb'], e: 'Zweimal S → aSb, zum Schluss S → ab. In jedem Schritt wird genau ein Nichtterminal ersetzt.', src: 'Zusatzfrage · Automaten 6.4'},
+  {d: 3, t: '6.3 Grammatiken', typ: 'mehr', k: 3, q: 'Welche Wörter erzeugt die Grammatik S → aSb | ab?',
+   a: ['ab', 'aabb', 'aaabbb', 'abab', 'aab'], e: 'Die Grammatik erzeugt genau aⁿbⁿ mit n ≥ 1: erst alle a, dann gleich viele b.', src: 'Zusatzfrage · Automaten 6.3'},
+  {d: 3, m: true, t: '6.6 Chomsky-Hierarchie', typ: 'paare', q: 'Ordne jeder Regel den speziellsten Chomsky-Typ zu, zu dem eine Grammatik mit solchen Regeln gehören kann.',
+   p: [['S → aS | b', 'Typ 3 (regulär)'], ['S → aSb | ab', 'Typ 2 (kontextfrei)'], ['aAb → aabb', 'Typ 1 (kontextsensitiv)'], ['AB → A', 'Typ 0']],
+   e: 'Typ 3: links ein Nichtterminal, rechts Terminal plus höchstens ein Nichtterminal am Rand. Typ 2: links genau ein Nichtterminal. Typ 1: nicht verkürzend. AB → A verkürzt → nur Typ 0.', src: 'Zusatzfrage · Automaten 6.6'},
+  {d: 3, t: '6.7 Endliche Automaten', typ: 'mehr', k: 3, q: 'Ein DEA über {0, 1} akzeptiert genau die Wörter mit einer geraden Anzahl von Einsen. Welche Wörter akzeptiert er?',
+   a: ['0110', '11', '1001', '1', '0111'], e: '0110, 11 und 1001 enthalten zwei Einsen. 1 hat eine, 0111 drei – ungerade.', src: 'Zusatzfrage · Automaten 6.7'},
+  {d: 2, t: '6.10 Potenzmengenkonstruktion', typ: 'eingabe', num: true, ph: 'Anzahl', q: 'Ein NEA hat 3 Zustände. Wie viele Zustände kann der DEA aus der Potenzmengenkonstruktion höchstens haben?', l: ['8'],
+   e: 'Jeder DEA-Zustand ist eine Teilmenge der NEA-Zustände: 2³ = 8 (einschließlich der leeren Menge als Fangzustand).', src: 'Zusatzfrage · Automaten 6.10'},
+  {d: 3, t: '6.13 Grenzen von Automaten', typ: 'mehr', k: 2, q: 'Welche Sprachen kann ein endlicher Automat (DEA) erkennen?',
+   a: ['alle Wörter über {a, b}, die auf b enden', 'alle Binärzahlen mit gerader Anzahl Nullen', '{aⁿbⁿ | n ≥ 1}', 'alle korrekt geklammerten Ausdrücke'],
+   e: 'Für aⁿbⁿ und Klammerausdrücke müsste der Automat beliebig weit zählen – dafür reichen endlich viele Zustände nicht. Ein Kellerautomat schafft das.', src: 'Zusatzfrage · Automaten 6.13'},
+  {d: 2, t: '6.5 Backus-Naur-Form', typ: 'paare', q: 'Ordne jedem BNF-Zeichen seine Bedeutung zu.',
+   p: [['::=', 'wird definiert als'], ['|', 'trennt Alternativen'], ['<ziffer>', 'Nichtterminal']],
+   e: 'Wiederholungen drückt die BNF über Rekursion aus, z. B. <zahl> ::= <ziffer> | <ziffer><zahl>.', src: 'Zusatzfrage · Automaten 6.5'},
+  {d: 2, t: '6.14 Compiler und Interpreter', typ: 'reihe', q: 'Bringe die Analysephasen eines Compilers in die richtige Reihenfolge.',
+   a: ['lexikalische Analyse: Scanner zerlegt den Quelltext in Tokens', 'syntaktische Analyse: Parser prüft die Grammatik', 'semantische Analyse: Bedeutung prüfen, z. B. Typen'],
+   e: 'Lexikalisch → syntaktisch → semantisch. Der Scanner arbeitet mit regulären Ausdrücken (Typ 3), der Parser mit einer kontextfreien Grammatik.', src: 'Zusatzfrage · Automaten 6.14'},
+);

@@ -1,0 +1,33 @@
+'use strict';
+// Zusatzfragen Physik Kl. 7, LB 1 Kräfte: etwas anspruchsvoller, neue Frageformen. Inhalt wie kurs/kraefte.js und heft/kraefte.js
+// (g = 10 N/kg auf der Erde, 1,6 N/kg auf dem Mond; Federhärte D in N/cm; Hebel F₁ · l₁ = F₂ · l₂).
+(window.KURS && window.KURS.kraefte) && window.KURS.kraefte.fragen.push(
+  {d: 2, t: '3 Gewichtskraft und Ortsfaktor', typ: 'eingabe', num: true, ph: 'in N', q: 'Ein Rucksack hat die Masse 2500 g. Wie groß ist seine Gewichtskraft auf der Erde (g = 10 N/kg)? Gib nur die Zahl in N an.', l: ['25'],
+   e: 'Erst umrechnen: 2500 g = 2,5 kg. F_G = m · g = 2,5 kg · 10 N/kg = 25 N.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, m: true, t: '3 Gewichtskraft und Ortsfaktor', typ: 'eingabe', num: true, ph: 'in N', q: 'Ein Astronaut wiegt auf der Erde 800 N. Wie groß ist seine Gewichtskraft auf dem Mond (1,6 N/kg)? Gib nur die Zahl in N an.', l: ['128'],
+   e: 'Masse: m = 800 N : 10 N/kg = 80 kg – sie ist überall gleich. Auf dem Mond: 80 kg · 1,6 N/kg = 128 N.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, t: '4 Das Hooke’sche Gesetz', typ: 'eingabe', num: true, ph: 'in N/cm', q: 'Eine Feder wird mit 6 N um 4 cm verlängert. Wie groß ist ihre Federhärte D? Gib nur die Zahl in N/cm an.', l: ['1,5', '1.5'],
+   e: 'D = F : s = 6 N : 4 cm = 1,5 N/cm.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, t: '4 Das Hooke’sche Gesetz', typ: 'eingabe', num: true, ph: 'in cm', q: 'Dieselbe Feder (D = 1,5 N/cm) wird mit 9 N belastet. Um wie viel cm verlängert sie sich? Gib nur die Zahl an.', l: ['6'],
+   e: 's = F : D = 9 N : 1,5 N/cm = 6 cm. Kontrolle: anderthalbfache Kraft wie vorher (6 N → 9 N), also auch anderthalbfache Verlängerung (4 cm → 6 cm).', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, m: true, t: '5 Hebel und Hebelgesetz', typ: 'eingabe', num: true, ph: 'in N', q: 'An einer Wippe sitzt links ein Kind mit 300 N Gewichtskraft, 2 m vom Drehpunkt entfernt. Rechts ist eine Stelle 1,5 m vom Drehpunkt frei. Mit welcher Gewichtskraft herrscht Gleichgewicht? Gib nur die Zahl in N an.', l: ['400'],
+   e: 'Links: 300 N · 2 m = 600 Nm. Rechts: Welche Zahl mal 1,5 m ergibt 600? 400 N.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 2, t: '2 Kraftpfeil und Kräfte addieren', typ: 'eingabe', num: true, ph: 'in N', q: 'Zwei Mannschaften ziehen am Seil: links mit 450 N, rechts mit 380 N. Wie groß ist die resultierende Kraft? Gib nur die Zahl in N an.', l: ['70'],
+   e: 'Entgegengesetzte Kräfte: die kleinere von der größeren abziehen, 450 N − 380 N = 70 N, Richtung links.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 2, t: '1 Die Kraft und ihre Wirkungen', typ: 'paare', q: 'Ordne jedem Beispiel die Wirkung der Kraft zu.',
+   p: [['Ein Ball wird beim Schuss schneller', 'Bewegung: schneller'], ['Ein Radfahrer bremst', 'Bewegung: langsamer'], ['Ein Ball prallt von der Wand ab', 'Bewegung: andere Richtung'], ['Eine Knete wird flach gedrückt', 'Form ändert sich']],
+   e: 'Eine Kraft ändert die Bewegung (schneller, langsamer, Richtung) oder die Form eines Körpers.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, t: '6 Reibungskräfte', typ: 'mehr', k: 2, q: 'Welche Aussagen über Reibung stimmen?',
+   a: ['Die Haftreibungskraft ist größer als die Gleitreibungskraft.', 'Die Reibungskraft hängt von der Gewichtskraft und den Oberflächen ab.',
+       'Eine größere Auflagefläche erhöht die Reibungskraft.', 'Reibung ist immer unerwünscht.', 'Die Reibungskraft wirkt in Richtung der Bewegung.'],
+   e: 'Anschieben ist schwerer als Weiterschieben. Die Größe der Auflagefläche spielt keine Rolle. Reibung wirkt der Bewegung entgegen und ist z. B. beim Bremsen erwünscht.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 2, t: '7 Magnete und magnetisches Feld', typ: 'mehr', k: 2, q: 'Welche Gegenstände zieht ein Magnet an?',
+   a: ['ein Eisennagel', 'eine Münze aus Nickel', 'ein Kupferdraht', 'eine Aluminiumdose', 'ein Holzstück'],
+   e: 'Angezogen werden nur Eisen, Nickel und Cobalt. Kupfer und Aluminium sind zwar Metalle, aber nicht magnetisch.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 2, t: '8 Elektromagnete', typ: 'mehr', k: 3, q: 'Wodurch wird ein Elektromagnet stärker?',
+   a: ['mehr Windungen der Spule', 'größere Stromstärke', 'ein Eisenkern in der Spule', 'eine dickere Kunststoffhülle', 'den Strom abschalten'],
+   e: 'Ein Elektromagnet ist nur bei Stromfluss magnetisch. Mehr Windungen, mehr Strom und ein Eisenkern verstärken ihn.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+  {d: 3, t: '9 Elektrische Ladung und Feld', typ: 'paare', q: 'Ein Kunststoffstab wird mit einem Wolltuch gerieben; dabei wandern Elektronen vom Tuch zum Stab. Ordne zu.',
+   p: [['Kunststoffstab', 'nimmt Elektronen auf → negativ'], ['Wolltuch', 'gibt Elektronen ab → positiv'], ['Stab und Tuch nach dem Reiben', 'ziehen sich an']],
+   e: 'Beim Reiben wandern nur Elektronen. Ungleichnamige Ladungen ziehen sich an.', src: 'Zusatzfrage · Physik Kl. 7 LB 1'},
+);
